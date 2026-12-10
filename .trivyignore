@@ -1,0 +1,9 @@
+# Trivy ignore list: every entry must say why it is safe to ignore and when to recheck it.
+#
+# CVE-2025-47273: setuptools < 78.1.1, path traversal in PackageIndex (HIGH)
+#   False positive. The installed setuptools is current (>= 78.1.1). Trivy reads
+#   pip's own pip/_vendor/vendor.txt, which records that pip bundles pkg_resources
+#   from setuptools 70.3.0. pip does not bundle setuptools' PackageIndex, where the
+#   vulnerability is, and this is already the newest pip, so no upgrade clears it.
+#   Recheck by the expiry date below; after it, the scan fails again until reviewed.
+CVE-2025-47273 exp:2027-06-30
