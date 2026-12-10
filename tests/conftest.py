@@ -5,6 +5,7 @@ import time
 import logging
 from typing import Generator, Dict, List
 from contextlib import contextmanager
+from pathlib import Path
 
 from dotenv import dotenv_values
 
@@ -111,8 +112,15 @@ class ServerStartupError(Exception):
 def setup_test_database(request):
     """
     Set up the test database before the session starts, and tear it down after tests
-    unless --preserve-db is provided.
+    unless --preserve-db is provided. Skipped when only unit tests are collected, so
+    `pytest tests/unit` runs without a database.
     """
+    unit_dir = Path(__file__).parent / "unit"
+    if all(unit_dir in item.path.parents for item in request.session.items):
+        logger.info("Only unit tests collected; skipping test database setup.")
+        yield
+        return
+
     logger.info("Setting up test database...")
     try:
         Base.metadata.drop_all(bind=test_engine)
