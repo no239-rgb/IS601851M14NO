@@ -1,9 +1,27 @@
+import os
 import socket
 import subprocess
 import time
 import logging
 from typing import Generator, Dict, List
 from contextlib import contextmanager
+
+from dotenv import dotenv_values
+
+# ======================================================================================
+# Test Database Isolation
+# ======================================================================================
+# The setup fixture below DROPS ALL TABLES. Point DATABASE_URL at a dedicated test
+# database *before* any `app` module is imported, so that every engine in this process
+# (app.database.engine, init_db/drop_db, test_engine) and the e2e server subprocess,
+# which inherits this environment, use the test database and never the dev database.
+DEFAULT_TEST_DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/fastapi_test_db"
+TEST_DATABASE_URL = (
+    os.environ.get("TEST_DATABASE_URL")
+    or dotenv_values(".env").get("TEST_DATABASE_URL")
+    or DEFAULT_TEST_DATABASE_URL
+)
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
 import pytest
 import requests
@@ -32,7 +50,10 @@ logger = logging.getLogger(__name__)
 fake = Faker()
 Faker.seed(12345)
 
-test_engine = get_engine(database_url=settings.DATABASE_URL)
+assert settings.DATABASE_URL == TEST_DATABASE_URL, (
+    "app settings were loaded before conftest redirected DATABASE_URL to the test database"
+)
+test_engine = get_engine(database_url=TEST_DATABASE_URL)
 TestingSessionLocal = get_sessionmaker(engine=test_engine)
 
 # ======================================================================================
