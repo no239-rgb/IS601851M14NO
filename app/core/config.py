@@ -1,26 +1,38 @@
-# app/config.py
+# app/core/config.py
+import logging
+import secrets
 from functools import lru_cache
+from pydantic import Field
 from pydantic_settings import BaseSettings
 from typing import Optional, List
+
+logger = logging.getLogger(__name__)
+
+def _random_secret() -> str:
+    return secrets.token_urlsafe(32)
 
 class Settings(BaseSettings):
     # Database settings (keeping your existing default)
     DATABASE_URL: str = "postgresql://postgres:postgres@localhost:5432/fastapi_db"
-    
+
     # JWT Settings
-    JWT_SECRET_KEY: str = "your-super-secret-key-change-this-in-production"
-    JWT_REFRESH_SECRET_KEY: str = "your-refresh-secret-key-change-this-in-production"
+    # No fixed defaults: a default written in the repo is public, and anyone could use it
+    # to forge tokens. Set these in the environment or .env (at least 32 characters).
+    # If they are not set, a random secret is generated when the app starts, so the app
+    # always runs and tokens can't be forged; tokens then stop working on restart.
+    JWT_SECRET_KEY: str = Field(default_factory=_random_secret, min_length=32)
+    JWT_REFRESH_SECRET_KEY: str = Field(default_factory=_random_secret, min_length=32)
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
-    
+
     # Security
     BCRYPT_ROUNDS: int = 12
     CORS_ORIGINS: List[str] = ["*"]
-    
+
     # Redis (optional, for token blacklisting)
     REDIS_URL: Optional[str] = "redis://localhost:6379/0"
-    
+
     class Config:
         env_file = ".env"
         case_sensitive = True
@@ -28,7 +40,16 @@ class Settings(BaseSettings):
 # Create a global settings instance
 settings = Settings()
 
-# Optional: Add cached settings getter
+for _name in ("JWT_SECRET_KEY", "JWT_REFRESH_SECRET_KEY"):
+    if _name not in settings.model_fields_set:
+        logger.warning(
+            "%s is not set; using a random secret for this run. "
+            "Logins will not survive a restart. Set it in the environment or .env.",
+            _name,
+        )
+
+# Cached settings getter. Returns the same object as `settings`, so tokens are signed
+# (app/auth/jwt.py) and verified (app/models/user.py) with the same secret.
 @lru_cache()
 def get_settings() -> Settings:
-    return Settings()
+    return settings
