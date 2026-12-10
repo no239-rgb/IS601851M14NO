@@ -56,7 +56,7 @@ jobs:
           source venv/bin/activate
           
           # 1) Unit tests
-          pytest tests/unit/ --cov=src --junitxml=test-results/junit.xml
+          pytest tests/unit/ --junitxml=test-results/junit.xml
           
           # 2) Integration tests
           pytest tests/integration/
