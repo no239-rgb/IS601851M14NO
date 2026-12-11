@@ -258,6 +258,7 @@ document.addEventListener('DOMContentLoaded', function() {
       calculations.forEach(calc => {
         const row = document.createElement('tr');
         row.classList.add('hover:bg-gray-50', 'transition-colors');
+        row.dataset.id = calc.id;
         
         // Format the date nicely
         const calcDate = new Date(calc.created_at);
@@ -453,18 +454,14 @@ document.addEventListener('DOMContentLoaded', function() {
       
       showSuccess(`Calculation complete: ${result.result}`);
       form.reset();
-      loadCalculations();
-      
-      // Add a highlight effect to the table to draw attention to the new entry
-      setTimeout(() => {
-        const tableBody = document.getElementById('calculationsTable');
-        if (tableBody.firstChild) {
-          tableBody.firstChild.classList.add('bg-blue-50');
-          setTimeout(() => {
-            tableBody.firstChild.classList.remove('bg-blue-50');
-          }, 2000);
-        }
-      }, 500);
+      await loadCalculations();
+
+      // Highlight the new calculation's row (found by its id, not by position)
+      const newRow = document.querySelector(`#calculationsTable tr[data-id="${result.id}"]`);
+      if (newRow) {
+        newRow.classList.add('bg-blue-50');
+        setTimeout(() => newRow.classList.remove('bg-blue-50'), 2000);
+      }
       
     } catch (error) {
       showError(error.message || 'Error creating calculation');

@@ -5,6 +5,7 @@ Each part has positive and negative tests. The tests drive the real pages in
 headless Chromium against a live server started by the `fastapi_server` fixture
 (tests/conftest.py), and check the result through the API as well as on screen.
 """
+import re
 import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -299,6 +300,30 @@ def test_add_calculation_appears_in_table(logged_in, base_url, user):
     saved = list_calcs(base_url, user)
     assert [c["id"] for c in saved] == [created["id"]]
     assert saved[0]["result"] == 12
+
+
+@pytest.mark.e2e
+def test_add_puts_new_calculation_first_and_highlights_it(logged_in, base_url, user):
+    older = [create_calc(base_url, user, "addition", [n, 1]) for n in range(3)]
+    page = logged_in
+    page.reload()
+    expect(page.locator("#loadingRow")).to_have_count(0)
+    # Existing history: newest first
+    ids = page.locator("#calculationsTable tr").evaluate_all("rows => rows.map(r => r.dataset.id)")
+    assert ids == [c["id"] for c in reversed(older)]
+
+    page.select_option("#calcType", "multiplication")
+    page.fill("#calcInputs", "7, 6")
+    with page.expect_response("**/calculations") as response_info:
+        page.click("#calculationForm button[type=submit]")
+    new_id = response_info.value.json()["id"]
+
+    first_row = page.locator("#calculationsTable tr").first
+    expect(first_row).to_have_attribute("data-id", new_id)
+    expect(first_row).to_have_class(re.compile(r"\bbg-blue-50\b"))
+    # Only the new row is highlighted, and the highlight fades after 2 seconds
+    expect(page.locator("#calculationsTable tr.bg-blue-50")).to_have_count(1)
+    expect(page.locator("#calculationsTable tr.bg-blue-50")).to_have_count(0, timeout=5000)
 
 
 @pytest.mark.e2e

@@ -335,7 +335,13 @@ def list_calculations(
     """
     List all calculations belonging to the current authenticated user.
     """
-    calculations = db.query(Calculation).filter(Calculation.user_id == current_user.id).all()
+    calculations = (
+        db.query(Calculation)
+        .filter(Calculation.user_id == current_user.id)
+        # Newest first; id breaks ties so the order is always the same
+        .order_by(Calculation.created_at.desc(), Calculation.id)
+        .all()
+    )
     return calculations
 
 
