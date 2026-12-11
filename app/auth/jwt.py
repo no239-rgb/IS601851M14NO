@@ -26,8 +26,15 @@ pwd_context = CryptContext(
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify a plain password against its hash."""
-    return pwd_context.verify(plain_password, hashed_password)
+    """
+    Verify a plain password against its hash. A password bcrypt cannot check (longer
+    than 72 bytes) is simply wrong: no account can have one, and raising here made
+    login answer 500 instead of 401.
+    """
+    try:
+        return pwd_context.verify(plain_password, hashed_password)
+    except ValueError:
+        return False
 
 def get_password_hash(password: str) -> str:
     """Hash a password using bcrypt."""
