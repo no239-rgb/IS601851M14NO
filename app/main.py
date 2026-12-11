@@ -36,6 +36,7 @@ import uvicorn  # ASGI server for running FastAPI apps
 
 # Application imports
 from app.auth.dependencies import get_current_active_user  # Authentication dependency
+from app.core.config import settings  # App settings (token lifetimes)
 from app.models.calculation import Calculation, utcnow_naive  # Database model for calculations
 from app.models.user import User  # Database model for users
 from app.schemas.calculation import CalculationBase, CalculationResponse, CalculationUpdate  # API request/response schemas
@@ -245,12 +246,16 @@ def login_json(user_login: UserLogin, db: Session = Depends(get_db)):
     user = auth_result["user"]
     db.commit()  # commit the last_login update
 
-    # Ensure expires_at is timezone-aware
+    # Report the access token's real lifetime (ACCESS_TOKEN_EXPIRE_MINUTES), as a
+    # timezone-aware UTC time. (The old else branch replaced every aware value with a
+    # hard-coded 15 minutes, while the token itself lasted 30.)
     expires_at = auth_result.get("expires_at")
-    if expires_at and expires_at.tzinfo is None:
+    if expires_at is None:
+        expires_at = datetime.now(timezone.utc) + timedelta(
+            minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
+        )
+    elif expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
-    else:
-        expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
 
     return TokenResponse(
         access_token=auth_result["access_token"],
