@@ -1,20 +1,22 @@
-from datetime import datetime
-from uuid import UUID
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy.orm import Session
+from app.database import get_db
 from app.schemas.user import UserResponse
 from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/token")
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme)
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
 ) -> UserResponse:
     """
-    Dependency to get the current user from the JWT token without a database lookup.
-    This function supports two types of payloads:
-      - A full payload as a dict containing user info.
-      - A minimal payload, either as a dict with only a 'sub' key or directly as a UUID.
+    Dependency to get the current user from the JWT token.
+
+    The token only carries the user's id (`sub`), so the user is loaded from the
+    database on every request. A token for a user that no longer exists is rejected
+    with 401, and get_current_active_user sees the user's real is_active flag.
     """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -22,50 +24,15 @@ def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
 
-    token_data = User.verify_token(token)
-    if token_data is None:
+    user_id = User.verify_token(token)
+    if user_id is None:
         raise credentials_exception
 
-    try:
-        # If the token data is a dictionary:
-        if isinstance(token_data, dict):
-            # If the payload contains a full set of user fields, use them directly.
-            if "username" in token_data:
-                return UserResponse(**token_data)
-            # Otherwise, assume it is a minimal payload with only the 'sub' key.
-            elif "sub" in token_data:
-                return UserResponse(
-                    id=token_data["sub"],
-                    username="unknown",
-                    email="unknown@example.com",
-                    first_name="Unknown",
-                    last_name="User",
-                    is_active=True,
-                    is_verified=False,
-                    created_at=datetime.utcnow(),
-                    updated_at=datetime.utcnow(),
-                )
-            else:
-                raise credentials_exception
-
-        # If the token data is directly a UUID (minimal payload):
-        elif isinstance(token_data, UUID):
-            return UserResponse(
-                id=token_data,
-                username="unknown",
-                email="unknown@example.com",
-                first_name="Unknown",
-                last_name="User",
-                is_active=True,
-                is_verified=False,
-                created_at=datetime.utcnow(),
-                updated_at=datetime.utcnow(),
-            )
-        else:
-            raise credentials_exception
-
-    except Exception:
+    user = db.query(User).filter(User.id == user_id).first()
+    if user is None:
         raise credentials_exception
+
+    return UserResponse.model_validate(user)
 
 def get_current_active_user(
     current_user: UserResponse = Depends(get_current_user)
