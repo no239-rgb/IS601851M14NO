@@ -15,6 +15,7 @@ basic mathematical operations: addition, subtraction, multiplication, and divisi
 """
 
 from datetime import datetime
+import math
 import uuid
 from typing import List
 from sqlalchemy import Column, String, DateTime, ForeignKey, JSON, Float
@@ -22,6 +23,19 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship, declared_attr
 from sqlalchemy.ext.declarative import declared_attr
 from app.database import Base
+
+def _finite_result(value: float) -> float:
+    """
+    Return value if it is a finite number; otherwise raise ValueError.
+
+    Python float arithmetic overflows to inf instead of raising, e.g. 1e200 * 1e200.
+    inf and nan can't be sent as JSON, so a saved row with one would make every later
+    request that lists or reads the user's calculations fail with 500.
+    """
+    if not math.isfinite(value):
+        raise ValueError("The result is too large to calculate.")
+    return value
+
 
 class AbstractCalculation:
     """
@@ -252,7 +266,7 @@ class Addition(Calculation):
             raise ValueError("Inputs must be a list of numbers.")
         if len(self.inputs) < 2:
             raise ValueError("Inputs must be a list with at least two numbers.")
-        return sum(self.inputs)
+        return _finite_result(sum(self.inputs))
 
 class Subtraction(Calculation):
     """
@@ -284,7 +298,7 @@ class Subtraction(Calculation):
         result = self.inputs[0]
         for value in self.inputs[1:]:
             result -= value
-        return result
+        return _finite_result(result)
 
 class Multiplication(Calculation):
     """
@@ -314,7 +328,7 @@ class Multiplication(Calculation):
         result = 1
         for value in self.inputs:
             result *= value
-        return result
+        return _finite_result(result)
 
 class Division(Calculation):
     """
@@ -353,4 +367,4 @@ class Division(Calculation):
             if value == 0:
                 raise ValueError("Cannot divide by zero.")
             result /= value
-        return result
+        return _finite_result(result)
