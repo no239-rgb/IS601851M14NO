@@ -152,6 +152,27 @@ def test_read_other_users_calculation_is_not_found(logged_in, base_url):
 
 
 @pytest.mark.e2e
+def test_edit_other_users_calculation_is_not_found(logged_in, base_url):
+    """Another user's calculation cannot be opened for editing."""
+    other = new_user(base_url)
+    theirs = create_calc(base_url, other, "addition", [1, 2])
+    page = logged_in
+    page.goto(f"{base_url}/dashboard/edit/{theirs['id']}")
+
+    expect(page.locator("#errorState")).to_be_visible()
+    expect(page.locator("#editCard")).to_be_hidden()
+    assert get_calc(base_url, other, theirs["id"]).json()["inputs"] == [1, 2]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("view", ["view", "edit"])
+def test_view_and_edit_without_login_redirect_to_login(page, base_url, user, view):
+    calc = create_calc(base_url, user, "addition", [1, 2])
+    page.goto(f"{base_url}/dashboard/{view}/{calc['id']}")
+    page.wait_for_url(f"{base_url}/login", timeout=5000)
+
+
+@pytest.mark.e2e
 def test_read_unknown_id_is_not_found(logged_in, base_url):
     page = logged_in
     page.goto(f"{base_url}/dashboard/view/{uuid.uuid4()}")
@@ -441,18 +462,50 @@ def test_add_accepts_all_valid_number_formats(logged_in, base_url, user):
 
 
 @pytest.mark.e2e
-def test_add_division_by_zero_shows_readable_error(logged_in, base_url, user):
+@pytest.mark.parametrize("entered", ["10, 0", "10, 2, -0"])
+def test_add_division_by_zero_shows_error_and_sends_nothing(logged_in, base_url, user, entered):
+    """Checked in the browser (the server's 422 is covered by the API tests)."""
     page = logged_in
+    posts = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
     page.select_option("#calcType", "division")
-    page.fill("#calcInputs", "10, 0")
-    with page.expect_response("**/calculations") as response_info:
-        page.click("#calculationForm button[type=submit]")
-    assert response_info.value.status == 422
+    page.fill("#calcInputs", entered)
+    page.click("#calculationForm button[type=submit]")
 
     expect(page.locator("#errorAlert")).to_be_visible()
-    message = page.locator("#errorMessage").inner_text()
-    assert "[object Object]" not in message
-    assert "divide by zero" in message.lower()
+    expect(page.locator("#errorMessage")).to_have_text("Division by zero is not allowed.")
+    assert posts == []
+    assert list_calcs(base_url, user) == []
+
+
+@pytest.mark.e2e
+def test_add_division_with_zero_first_is_allowed(logged_in, base_url, user):
+    """Only divisors are checked: 0 / 5 is fine."""
+    page = logged_in
+    page.select_option("#calcType", "division")
+    page.fill("#calcInputs", "0, 5")
+    with page.expect_response("**/calculations") as response_info:
+        page.click("#calculationForm button[type=submit]")
+    assert response_info.value.status == 201
+    expect(page.locator("#successMessage")).to_contain_text("Calculation complete: 0")
+
+
+@pytest.mark.e2e
+def test_add_invalid_operation_type_shows_error_and_sends_nothing(logged_in, base_url, user):
+    """A type the server does not know (e.g. a page edited in the browser's dev tools)."""
+    page = logged_in
+    posts = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+    page.evaluate("""() => {
+        const select = document.getElementById('calcType');
+        select.add(new Option('Modulus', 'modulus'));
+        select.value = 'modulus';
+    }""")
+    page.fill("#calcInputs", "10, 3")
+    page.click("#calculationForm button[type=submit]")
+
+    expect(page.locator("#errorMessage")).to_have_text("Please choose a valid operation type.")
+    assert posts == []
     assert list_calcs(base_url, user) == []
 
 
