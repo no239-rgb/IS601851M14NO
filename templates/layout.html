@@ -15,6 +15,9 @@
   <!-- Custom CSS -->
   <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
 
+  <!-- Shared helpers (e.g. apiErrorMessage), loaded before any page script uses them -->
+  <script src="{{ url_for('static', path='js/script.js') }}"></script>
+
   <!-- Preload fonts (optional) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
