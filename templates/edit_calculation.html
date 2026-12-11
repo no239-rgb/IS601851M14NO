@@ -226,41 +226,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Helper for alerts
   function showError(message) {
-    const errorAlert = document.getElementById('errorAlert');
-    const errorMessage = document.getElementById('errorMessage');
-    errorMessage.textContent = message;
-    errorAlert.classList.remove('hidden');
-    
-    // Smooth fade out
-    setTimeout(() => {
-      errorAlert.classList.add('opacity-0');
-      setTimeout(() => {
-        errorAlert.classList.add('hidden');
-        errorAlert.classList.remove('opacity-0');
-      }, 300);
-    }, 5000);
-    
-    // Scroll to the error message if needed
-    errorAlert.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showAlert('error', message);  // static/js/script.js
   }
   
   function showSuccess(message) {
-    const successAlert = document.getElementById('successAlert');
-    const successMessage = document.getElementById('successMessage');
-    successMessage.textContent = message;
-    successAlert.classList.remove('hidden');
-    
-    // Smooth fade out
-    setTimeout(() => {
-      successAlert.classList.add('opacity-0');
-      setTimeout(() => {
-        successAlert.classList.add('hidden');
-        successAlert.classList.remove('opacity-0');
-      }, 300);
-    }, 5000);
-    
-    // Scroll to the success message if needed
-    successAlert.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showAlert('success', message);  // static/js/script.js
   }
 
   // Get calc ID from Jinja context
@@ -423,6 +393,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Get the submit button to show loading state
     const submitButton = e.target.querySelector('button[type="submit"]');
     const originalButtonContent = submitButton.innerHTML;
+    let saved = false;
     
     // Parse the input string into numbers; every entry must be a valid number
     const parsed = parseNumberList(calcInputsInput.value);  // static/js/script.js
@@ -513,7 +484,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         calcInputsInput.classList.remove('border-green-500');
       }, 2000);
       
-      // Optionally redirect after a short delay
+      // Go to the View page after a short delay. Save stays disabled until then, so
+      // the calculation cannot be submitted again (it used to be re-enabled at once)
+      saved = true;
+      submitButton.textContent = 'Saved';
       setTimeout(() => { 
         window.location.href = `/dashboard/view/${calcId}`; 
       }, 1500);
@@ -521,9 +495,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (error) {
       showError(error.message || 'Failed to update calculation');
     } finally {
-      // Restore the button state
-      submitButton.disabled = false;
-      submitButton.innerHTML = originalButtonContent;
+      // Restore the button state, unless the page is about to move on
+      if (!saved) {
+        submitButton.disabled = false;
+        submitButton.innerHTML = originalButtonContent;
+      }
     }
   });
 

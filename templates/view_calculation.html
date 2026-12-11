@@ -159,35 +159,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Helper: show/hide alerts
   function showError(message) {
-    const errorAlert = document.getElementById('errorAlert');
-    const errorMessage = document.getElementById('errorMessage');
-    errorMessage.textContent = message;
-    errorAlert.classList.remove('hidden');
-    
-    // Smooth fade out
-    setTimeout(() => {
-      errorAlert.classList.add('opacity-0');
-      setTimeout(() => {
-        errorAlert.classList.add('hidden');
-        errorAlert.classList.remove('opacity-0');
-      }, 300);
-    }, 5000);
+    showAlert('error', message);  // static/js/script.js
   }
   
   function showSuccess(message) {
-    const successAlert = document.getElementById('successAlert');
-    const successMessage = document.getElementById('successMessage');
-    successMessage.textContent = message;
-    successAlert.classList.remove('hidden');
-    
-    // Smooth fade out
-    setTimeout(() => {
-      successAlert.classList.add('opacity-0');
-      setTimeout(() => {
-        successAlert.classList.add('hidden');
-        successAlert.classList.remove('opacity-0');
-      }, 300);
-    }, 5000);
+    showAlert('success', message);  // static/js/script.js
+  }
+
+  // True if the calculation was changed after it was created. created_at and updated_at
+  // are set separately when it is saved and differ by microseconds, so comparing them
+  // exactly showed "Last Updated" for every calculation.
+  function wasEdited(calc) {
+    if (!calc.updated_at) return false;
+    return new Date(calc.updated_at) - new Date(calc.created_at) > 1000;
   }
 
   // Get calc_id from Jinja
@@ -308,7 +292,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           <p class="font-medium text-gray-800">${formatDate(calc.created_at)}</p>
         </div>
         
-        ${calc.updated_at && calc.updated_at !== calc.created_at ? 
+        ${wasEdited(calc) ? 
           `<div>
             <p class="text-sm text-gray-500 uppercase font-semibold tracking-wide mb-1">Last Updated</p>
             <p class="font-medium text-gray-800">${formatDate(calc.updated_at)}</p>
