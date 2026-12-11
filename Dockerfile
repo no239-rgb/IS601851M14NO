@@ -2,7 +2,8 @@ FROM python:3.12-slim
 
 # Set environment variables for Python
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 WORKDIR /app
 
@@ -22,6 +23,12 @@ RUN groupadd -r appgroup && \
 # Copy dependencies and install them
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+
+# Headless Chromium and the system libraries it needs, so the Playwright browser tests
+# (tests/e2e) also run in the container. It goes in PLAYWRIGHT_BROWSERS_PATH, outside
+# /app, so appuser can use it and the compose volume mount doesn't hide it.
+RUN playwright install --with-deps --only-shell chromium && \
+    rm -rf /var/lib/apt/lists/*
 
 # Copy application code
 COPY . .
