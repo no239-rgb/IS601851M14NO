@@ -13,6 +13,7 @@ clear error messages when validation fails.
 """
 
 from enum import Enum
+import math
 from pydantic import BaseModel, Field, ConfigDict, model_validator, field_validator
 from typing import List, Optional
 from uuid import UUID
@@ -126,6 +127,8 @@ class CalculationBase(BaseModel):
         """
         if len(self.inputs) < 2:
             raise ValueError("At least two numbers are required for calculation")
+        if not all(math.isfinite(x) for x in self.inputs):
+            raise ValueError("Inputs must be finite numbers")
         if self.type == CalculationType.DIVISION:
             # Prevent division by zero (skip the first value as numerator)
             if any(x == 0 for x in self.inputs[1:]):
@@ -207,6 +210,8 @@ class CalculationUpdate(BaseModel):
         """
         if self.inputs is not None and len(self.inputs) < 2:
             raise ValueError("At least two numbers are required for calculation")
+        if self.inputs is not None and not all(math.isfinite(x) for x in self.inputs):
+            raise ValueError("Inputs must be finite numbers")
         return self
 
     model_config = ConfigDict(
