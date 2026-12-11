@@ -1,0 +1,357 @@
+"""
+Playwright browser tests for the calculation pages: Browse, Read, Edit, Add, Delete.
+
+Each part has positive and negative tests. The tests drive the real pages in
+headless Chromium against a live server started by the `fastapi_server` fixture
+(tests/conftest.py), and check the result through the API as well as on screen.
+"""
+import uuid
+
+import pytest
+import requests
+from playwright.sync_api import expect
+
+PASSWORD = "SecurePass123!"
+
+
+@pytest.fixture
+def base_url(fastapi_server: str) -> str:
+    return fastapi_server.rstrip("/")
+
+
+def new_user(base_url: str) -> dict:
+    """Register a user through the API and return its details plus an auth header."""
+    name = "bread_" + uuid.uuid4().hex[:10]
+    user = {
+        "username": name,
+        "email": f"{name}@example.com",
+        "first_name": "Test",
+        "last_name": "User",
+        "password": PASSWORD,
+        "confirm_password": PASSWORD,
+    }
+    response = requests.post(f"{base_url}/auth/register", json=user)
+    assert response.status_code == 201, response.text
+    login = requests.post(f"{base_url}/auth/login",
+                          json={"username": name, "password": PASSWORD})
+    assert login.status_code == 200, login.text
+    user["headers"] = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    return user
+
+
+def create_calc(base_url: str, user: dict, calc_type: str, inputs: list) -> dict:
+    response = requests.post(f"{base_url}/calculations", headers=user["headers"],
+                             json={"type": calc_type, "inputs": inputs})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def get_calc(base_url: str, user: dict, calc_id: str) -> requests.Response:
+    return requests.get(f"{base_url}/calculations/{calc_id}", headers=user["headers"])
+
+
+def list_calcs(base_url: str, user: dict) -> list:
+    response = requests.get(f"{base_url}/calculations", headers=user["headers"])
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def login_in_browser(page, base_url: str, user: dict) -> None:
+    page.goto(f"{base_url}/login")
+    page.fill("#username", user["username"])
+    page.fill("#password", PASSWORD)
+    page.click("button[type=submit]")
+    page.wait_for_url(f"{base_url}/dashboard", timeout=5000)
+    # Wait until the table has finished loading
+    expect(page.locator("#loadingRow")).to_have_count(0)
+
+
+@pytest.fixture
+def user(base_url):
+    return new_user(base_url)
+
+
+@pytest.fixture
+def logged_in(page, base_url, user):
+    """A browser page logged in as `user`, on the dashboard."""
+    login_in_browser(page, base_url, user)
+    return page
+
+
+def row_for(page, calc_id: str):
+    """The dashboard table row that holds the delete button for calc_id."""
+    return page.locator("#calculationsTable tr").filter(
+        has=page.locator(f".delete-calc[data-id='{calc_id}']"))
+
+
+# ---------------------------------------------------------------------------
+# Browse
+# ---------------------------------------------------------------------------
+@pytest.mark.e2e
+def test_browse_lists_own_calculations_only(page, base_url, user):
+    mine = create_calc(base_url, user, "multiplication", [6, 7])
+    other_user = new_user(base_url)
+    theirs = create_calc(base_url, other_user, "subtraction", [99, 1])
+
+    login_in_browser(page, base_url, user)
+
+    row = row_for(page, mine["id"])
+    expect(row).to_have_count(1)
+    expect(row).to_contain_text("multiplication")
+    expect(row).to_contain_text("6, 7")
+    expect(row).to_contain_text("42")
+    expect(row.locator(f"a[href='/dashboard/view/{mine['id']}']")).to_be_visible()
+    expect(row.locator(f"a[href='/dashboard/edit/{mine['id']}']")).to_be_visible()
+    expect(row_for(page, theirs["id"])).to_have_count(0)
+
+
+@pytest.mark.e2e
+def test_browse_empty_list_shows_message(logged_in):
+    expect(logged_in.locator("#calculationsTable")).to_contain_text("No calculations found")
+
+
+@pytest.mark.e2e
+def test_browse_without_login_redirects_to_login(page, base_url):
+    page.goto(f"{base_url}/dashboard")
+    page.wait_for_url(f"{base_url}/login", timeout=5000)
+
+
+# ---------------------------------------------------------------------------
+# Read
+# ---------------------------------------------------------------------------
+@pytest.mark.e2e
+def test_read_shows_calculation_details(logged_in, base_url, user):
+    calc = create_calc(base_url, user, "division", [100, 4])
+    page = logged_in
+    page.reload()
+    row_for(page, calc["id"]).locator("a", has_text="View").click()
+    page.wait_for_url(f"{base_url}/dashboard/view/{calc['id']}", timeout=5000)
+
+    details = page.locator("#calcDetails")
+    expect(details).to_contain_text("25")
+    expect(details).to_contain_text("division")
+    expect(details).to_contain_text("100, 4")
+    expect(details).to_contain_text(calc["id"])
+    expect(page.locator("#editLink")).to_have_attribute("href", f"/dashboard/edit/{calc['id']}")
+    expect(page.locator("#errorState")).to_be_hidden()
+
+
+@pytest.mark.e2e
+def test_read_other_users_calculation_is_not_found(logged_in, base_url):
+    other_user = new_user(base_url)
+    theirs = create_calc(base_url, other_user, "addition", [1, 2])
+    page = logged_in
+
+    page.goto(f"{base_url}/dashboard/view/{theirs['id']}")
+    expect(page.locator("#errorState")).to_be_visible()
+    expect(page.locator("#errorState")).to_contain_text("Calculation Not Found")
+    expect(page.locator("#calculationCard")).to_be_hidden()
+
+
+@pytest.mark.e2e
+def test_read_unknown_id_is_not_found(logged_in, base_url):
+    page = logged_in
+    page.goto(f"{base_url}/dashboard/view/{uuid.uuid4()}")
+    expect(page.locator("#errorState")).to_be_visible()
+    expect(page.locator("#calculationCard")).to_be_hidden()
+
+
+# ---------------------------------------------------------------------------
+# Edit
+# ---------------------------------------------------------------------------
+@pytest.mark.e2e
+def test_edit_updates_calculation(logged_in, base_url, user):
+    calc = create_calc(base_url, user, "addition", [1, 2])
+    page = logged_in
+    page.goto(f"{base_url}/dashboard/edit/{calc['id']}")
+    expect(page.locator("#editCard")).to_be_visible()
+    expect(page.locator("#calcType")).to_have_value("addition")
+    expect(page.locator("#calcInputs")).to_have_value("1, 2")
+
+    page.fill("#calcInputs", "10, 20, 30")
+    with page.expect_response(f"**/calculations/{calc['id']}") as response_info:
+        page.click("#editCalculationForm button[type=submit]")
+    assert response_info.value.request.method == "PUT"
+    assert response_info.value.status == 200
+    # The edit page reports success with the layout's toast notification
+    expect(page.get_by_text("Calculation updated successfully!")).to_be_visible()
+
+    # The page goes to the View page, which shows the new values
+    page.wait_for_url(f"{base_url}/dashboard/view/{calc['id']}", timeout=5000)
+    expect(page.locator("#calcDetails")).to_contain_text("60")
+    expect(page.locator("#calcDetails")).to_contain_text("10, 20, 30")
+
+    saved = get_calc(base_url, user, calc["id"]).json()
+    assert saved["inputs"] == [10, 20, 30]
+    assert saved["result"] == 60
+
+
+@pytest.mark.e2e
+def test_edit_with_one_number_shows_error_and_saves_nothing(logged_in, base_url, user):
+    calc = create_calc(base_url, user, "addition", [1, 2])
+    page = logged_in
+    page.goto(f"{base_url}/dashboard/edit/{calc['id']}")
+    expect(page.locator("#editCard")).to_be_visible()
+    puts = []
+    page.on("request", lambda r: puts.append(r.url) if r.method == "PUT" else None)
+
+    page.fill("#calcInputs", "5")
+    page.click("#editCalculationForm button[type=submit]")
+
+    expect(page.locator("#errorAlert")).to_be_visible()
+    expect(page.locator("#errorMessage")).to_contain_text("at least two valid numbers")
+    assert puts == [], "nothing should be sent with fewer than two numbers"
+    assert page.url == f"{base_url}/dashboard/edit/{calc['id']}"
+    saved = get_calc(base_url, user, calc["id"]).json()
+    assert saved["inputs"] == [1, 2]
+    assert saved["result"] == 3
+
+
+@pytest.mark.e2e
+def test_edit_division_by_zero_shows_error_and_saves_nothing(logged_in, base_url, user):
+    calc = create_calc(base_url, user, "division", [10, 2])
+    page = logged_in
+    page.goto(f"{base_url}/dashboard/edit/{calc['id']}")
+    expect(page.locator("#editCard")).to_be_visible()
+
+    page.fill("#calcInputs", "10, 0")
+    page.click("#editCalculationForm button[type=submit]")
+
+    expect(page.locator("#errorAlert")).to_be_visible()
+    expect(page.locator("#errorMessage")).to_contain_text("Division by zero")
+    saved = get_calc(base_url, user, calc["id"]).json()
+    assert saved["inputs"] == [10, 2]
+    assert saved["result"] == 5
+
+
+# ---------------------------------------------------------------------------
+# Add
+# ---------------------------------------------------------------------------
+@pytest.mark.e2e
+def test_add_calculation_appears_in_table(logged_in, base_url, user):
+    page = logged_in
+    page.select_option("#calcType", "subtraction")
+    page.fill("#calcInputs", "20, 5, 3")
+    with page.expect_response("**/calculations") as response_info:
+        page.click("#calculationForm button[type=submit]")
+    assert response_info.value.request.method == "POST"
+    assert response_info.value.status == 201
+    created = response_info.value.json()
+
+    expect(page.locator("#successMessage")).to_contain_text("Calculation complete: 12")
+    row = row_for(page, created["id"])
+    expect(row).to_contain_text("subtraction")
+    expect(row).to_contain_text("20, 5, 3")
+    expect(row).to_contain_text("12")
+
+    saved = list_calcs(base_url, user)
+    assert [c["id"] for c in saved] == [created["id"]]
+    assert saved[0]["result"] == 12
+
+
+@pytest.mark.e2e
+def test_add_with_one_number_shows_error_and_sends_nothing(logged_in, base_url, user):
+    page = logged_in
+    posts = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+
+    page.fill("#calcInputs", "5")
+    page.click("#calculationForm button[type=submit]")
+
+    expect(page.locator("#errorAlert")).to_be_visible()
+    expect(page.locator("#errorMessage")).to_contain_text("at least two valid numbers")
+    assert posts == []
+    assert list_calcs(base_url, user) == []
+
+
+@pytest.mark.e2e
+def test_add_division_by_zero_shows_readable_error(logged_in, base_url, user):
+    page = logged_in
+    page.select_option("#calcType", "division")
+    page.fill("#calcInputs", "10, 0")
+    with page.expect_response("**/calculations") as response_info:
+        page.click("#calculationForm button[type=submit]")
+    assert response_info.value.status == 422
+
+    expect(page.locator("#errorAlert")).to_be_visible()
+    message = page.locator("#errorMessage").inner_text()
+    assert "[object Object]" not in message
+    assert "divide by zero" in message.lower()
+    assert list_calcs(base_url, user) == []
+
+
+# ---------------------------------------------------------------------------
+# Delete
+# ---------------------------------------------------------------------------
+@pytest.mark.e2e
+def test_delete_from_dashboard_by_clicking_icon(logged_in, base_url, user):
+    keep = create_calc(base_url, user, "addition", [1, 1])
+    calc = create_calc(base_url, user, "addition", [2, 2])
+    page = logged_in
+    page.reload()
+    expect(row_for(page, calc["id"])).to_have_count(1)
+    page.once("dialog", lambda dialog: dialog.accept())
+
+    with page.expect_response(f"**/calculations/{calc['id']}") as response_info:
+        page.click(f".delete-calc[data-id='{calc['id']}'] svg")
+    assert response_info.value.request.method == "DELETE"
+    assert response_info.value.status == 204
+
+    expect(page.locator("#successMessage")).to_contain_text("deleted successfully")
+    expect(row_for(page, calc["id"])).to_have_count(0)
+    expect(row_for(page, keep["id"])).to_have_count(1)
+    assert get_calc(base_url, user, calc["id"]).status_code == 404
+    assert get_calc(base_url, user, keep["id"]).status_code == 200
+
+
+@pytest.mark.e2e
+def test_delete_cancelled_keeps_calculation(logged_in, base_url, user):
+    calc = create_calc(base_url, user, "addition", [3, 3])
+    page = logged_in
+    page.reload()
+    deletes = []
+    page.on("request", lambda r: deletes.append(r.url) if r.method == "DELETE" else None)
+    page.once("dialog", lambda dialog: dialog.dismiss())
+
+    page.click(f".delete-calc[data-id='{calc['id']}']")
+
+    expect(row_for(page, calc["id"])).to_have_count(1)
+    assert deletes == []
+    assert get_calc(base_url, user, calc["id"]).status_code == 200
+
+
+@pytest.mark.e2e
+def test_delete_from_view_page(logged_in, base_url, user):
+    calc = create_calc(base_url, user, "multiplication", [3, 3])
+    page = logged_in
+    page.goto(f"{base_url}/dashboard/view/{calc['id']}")
+    expect(page.locator("#calculationCard")).to_be_visible()
+    page.once("dialog", lambda dialog: dialog.accept())
+
+    page.click("#deleteBtn")
+
+    page.wait_for_url(f"{base_url}/dashboard", timeout=5000)
+    expect(page.locator("#loadingRow")).to_have_count(0)
+    expect(row_for(page, calc["id"])).to_have_count(0)
+    assert get_calc(base_url, user, calc["id"]).status_code == 404
+
+
+@pytest.mark.e2e
+def test_delete_already_deleted_shows_error_and_restores_button(logged_in, base_url, user):
+    calc = create_calc(base_url, user, "addition", [4, 4])
+    page = logged_in
+    page.goto(f"{base_url}/dashboard/view/{calc['id']}")
+    expect(page.locator("#calculationCard")).to_be_visible()
+    # Deleted somewhere else (another tab) after the page loaded
+    requests.delete(f"{base_url}/calculations/{calc['id']}", headers=user["headers"])
+    page.once("dialog", lambda dialog: dialog.accept())
+
+    with page.expect_response(f"**/calculations/{calc['id']}") as response_info:
+        page.click("#deleteBtn")
+    assert response_info.value.status == 404
+
+    expect(page.locator("#errorAlert")).to_be_visible()
+    expect(page.locator("#errorMessage")).to_contain_text("Failed to delete calculation")
+    expect(page.locator("#deleteBtn")).to_be_enabled()
+    expect(page.locator("#deleteBtn")).to_contain_text("Delete")
+    assert page.url == f"{base_url}/dashboard/view/{calc['id']}"
