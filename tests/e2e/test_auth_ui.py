@@ -1,0 +1,151 @@
+"""
+Playwright browser tests for the register and login pages.
+
+Each test drives the real pages in headless Chromium against a live server
+started by the `fastapi_server` fixture (tests/conftest.py).
+"""
+import re
+import uuid
+
+import pytest
+import requests
+from playwright.sync_api import expect
+
+PASSWORD = "SecurePass123!"
+
+
+@pytest.fixture
+def base_url(fastapi_server: str) -> str:
+    return fastapi_server.rstrip("/")
+
+
+def new_user() -> dict:
+    name = "ui_" + uuid.uuid4().hex[:10]
+    return {
+        "username": name,
+        "email": f"{name}@example.com",
+        "first_name": "Test",
+        "last_name": "User",
+        "password": PASSWORD,
+        "confirm_password": PASSWORD,
+    }
+
+
+def register_via_api(base_url: str, user: dict) -> None:
+    response = requests.post(f"{base_url}/auth/register", json=user)
+    assert response.status_code == 201, response.text
+
+
+def fill_registration_form(page, user: dict) -> None:
+    page.fill("#username", user["username"])
+    page.fill("#email", user["email"])
+    page.fill("#first_name", user["first_name"])
+    page.fill("#last_name", user["last_name"])
+    page.fill("#password", user["password"])
+    page.fill("#confirm_password", user["confirm_password"])
+
+
+# 1. Successful registration
+@pytest.mark.e2e
+def test_register_success(page, base_url):
+    user = new_user()
+    page.goto(f"{base_url}/register")
+    fill_registration_form(page, user)
+
+    with page.expect_response("**/auth/register") as response_info:
+        page.click("button[type=submit]")
+    assert response_info.value.status == 201
+
+    expect(page.locator("#successAlert")).to_be_visible()
+    expect(page.locator("#successMessage")).to_contain_text("Registration successful")
+    expect(page.locator("#errorAlert")).to_be_hidden()
+    page.wait_for_url(f"{base_url}/login", timeout=5000)
+
+    # The new account can log in
+    login = requests.post(f"{base_url}/auth/login",
+                          json={"username": user["username"], "password": PASSWORD})
+    assert login.status_code == 200
+
+
+# 2. Successful login stores the JWT
+@pytest.mark.e2e
+def test_login_success_stores_jwt(page, base_url):
+    user = new_user()
+    register_via_api(base_url, user)
+
+    page.goto(f"{base_url}/login")
+    page.fill("#username", user["username"])
+    page.fill("#password", PASSWORD)
+    with page.expect_response("**/auth/login") as response_info:
+        page.click("button[type=submit]")
+    assert response_info.value.status == 200
+
+    expect(page.locator("#successAlert")).to_be_visible()
+    expect(page.locator("#successMessage")).to_contain_text("Login successful")
+    page.wait_for_url(f"{base_url}/dashboard", timeout=5000)
+
+    token = page.evaluate("localStorage.getItem('access_token')")
+    assert token and token.count(".") == 2, "access_token should be a JWT stored in localStorage"
+    assert page.evaluate("localStorage.getItem('username')") == user["username"]
+
+    # The stored token is accepted by the API
+    response = requests.get(f"{base_url}/calculations",
+                            headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+
+
+# 3. Short password is rejected in the page, before anything is sent
+@pytest.mark.e2e
+def test_register_short_password_shows_error(page, base_url):
+    user = new_user()
+    user["password"] = user["confirm_password"] = "Ab1!"
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if "/auth/register" in r.url else None)
+
+    page.goto(f"{base_url}/register")
+    fill_registration_form(page, user)
+    page.click("button[type=submit]")
+
+    expect(page.locator("#errorAlert")).to_be_visible()
+    expect(page.locator("#errorMessage")).to_contain_text(re.compile(r"8.*characters"))
+    expect(page.locator("#successAlert")).to_be_hidden()
+    assert sent == [], "the form should not be submitted with an invalid password"
+    assert page.url == f"{base_url}/register"
+
+
+# 4. Wrong password returns 401 and shows an error
+@pytest.mark.e2e
+def test_login_wrong_password_shows_error(page, base_url):
+    user = new_user()
+    register_via_api(base_url, user)
+
+    page.goto(f"{base_url}/login")
+    page.fill("#username", user["username"])
+    page.fill("#password", "WrongPass123!")
+    with page.expect_response("**/auth/login") as response_info:
+        page.click("button[type=submit]")
+    assert response_info.value.status == 401
+
+    expect(page.locator("#errorAlert")).to_be_visible()
+    expect(page.locator("#errorMessage")).to_have_text("Invalid username or password")
+    expect(page.locator("#successAlert")).to_be_hidden()
+    assert page.evaluate("localStorage.getItem('access_token')") is None
+    assert page.url == f"{base_url}/login"
+
+
+# 5. A server validation error is shown as readable text, not "[object Object]"
+@pytest.mark.e2e
+def test_register_server_validation_error_is_readable(page, base_url):
+    user = new_user()
+    user["first_name"] = "A" * 51  # the server allows at most 50; the page doesn't check
+    page.goto(f"{base_url}/register")
+    fill_registration_form(page, user)
+
+    with page.expect_response("**/auth/register") as response_info:
+        page.click("button[type=submit]")
+    assert response_info.value.status == 422
+
+    expect(page.locator("#errorAlert")).to_be_visible()
+    message = page.locator("#errorMessage").inner_text()
+    assert "[object Object]" not in message
+    assert "50 characters" in message
