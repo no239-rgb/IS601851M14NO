@@ -280,6 +280,42 @@ def test_add_division_by_zero_shows_readable_error(logged_in, base_url, user):
     assert list_calcs(base_url, user) == []
 
 
+@pytest.mark.e2e
+def test_add_result_too_large_shows_error_and_saves_nothing(logged_in, base_url, user):
+    page = logged_in
+    page.select_option("#calcType", "multiplication")
+    page.fill("#calcInputs", "1e200, 1e200")
+    with page.expect_response("**/calculations") as response_info:
+        page.click("#calculationForm button[type=submit]")
+    assert response_info.value.status == 400
+
+    expect(page.locator("#errorAlert")).to_be_visible()
+    expect(page.locator("#errorMessage")).to_have_text("The result is too large to calculate.")
+    assert list_calcs(base_url, user) == []
+    # The history still loads
+    page.reload()
+    expect(page.locator("#calculationsTable")).to_contain_text("No calculations found")
+
+
+@pytest.mark.e2e
+def test_edit_result_too_large_shows_error_and_saves_nothing(logged_in, base_url, user):
+    calc = create_calc(base_url, user, "multiplication", [2, 3])
+    page = logged_in
+    page.goto(f"{base_url}/dashboard/edit/{calc['id']}")
+    expect(page.locator("#editCard")).to_be_visible()
+
+    page.fill("#calcInputs", "1e200, 1e200")
+    with page.expect_response(f"**/calculations/{calc['id']}") as response_info:
+        page.click("#editCalculationForm button[type=submit]")
+    assert response_info.value.status == 400
+
+    expect(page.locator("#errorAlert")).to_be_visible()
+    expect(page.locator("#errorMessage")).to_have_text("The result is too large to calculate.")
+    saved = get_calc(base_url, user, calc["id"]).json()
+    assert saved["inputs"] == [2, 3]
+    assert saved["result"] == 6
+
+
 # ---------------------------------------------------------------------------
 # Delete
 # ---------------------------------------------------------------------------
