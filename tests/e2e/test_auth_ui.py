@@ -225,6 +225,25 @@ def test_logout_asks_once_and_logs_out(page, base_url):
     assert page.evaluate("localStorage.getItem('access_token')") is None
 
 
+
+# 6b. After logout, a copy of the token no longer works on the server (#25)
+@pytest.mark.e2e
+def test_logout_revokes_the_token_on_the_server(page, base_url):
+    user = new_user()
+    register_via_api(base_url, user)
+    login_via_page(page, base_url, user)
+    token = page.evaluate("localStorage.getItem('access_token')")
+    headers = {"Authorization": f"Bearer {token}"}
+    assert requests.get(f"{base_url}/calculations", headers=headers).status_code == 200
+
+    page.on("dialog", lambda d: d.accept())
+    with page.expect_response("**/auth/logout") as response_info:
+        page.click("#layoutLogoutBtn")
+    assert response_info.value.status == 204
+    page.wait_for_url(f"{base_url}/login", timeout=5000)
+
+    assert requests.get(f"{base_url}/calculations", headers=headers).status_code == 401
+
 # 7. Cancel keeps the user logged in
 @pytest.mark.e2e
 def test_logout_cancel_keeps_session(page, base_url):

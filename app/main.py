@@ -36,10 +36,11 @@ import math
 import uvicorn  # ASGI server for running FastAPI apps
 
 # Application imports
-from app.auth.dependencies import get_current_active_user  # Authentication dependency
+from app.auth.dependencies import get_current_active_user, get_current_user, oauth2_scheme  # Authentication dependencies
 from app.core.config import settings  # App settings (token lifetimes)
 from app.models.calculation import Calculation, utcnow_naive  # Database model for calculations
 from app.models.user import User  # Database model for users
+from app.models.revoked_token import RevokedToken  # Logged-out access tokens
 from app.schemas.calculation import CalculationBase, CalculationResponse, CalculationUpdate  # API request/response schemas
 from app.schemas.token import TokenResponse  # API token schema
 from app.schemas.user import UserCreate, UserResponse, UserLogin  # User schemas
@@ -286,6 +287,22 @@ def login_json(user_login: UserLogin, db: Session = Depends(get_db)):
         is_active=user.is_active,
         is_verified=user.is_verified
     )
+
+@app.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT, tags=["auth"])
+def logout(
+    token: str = Depends(oauth2_scheme),
+    current_user = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Log out: the access token used for this request stops working at once (it would
+    otherwise stay valid until it expires). Other sessions of the same user are not
+    affected. A token that is invalid, expired or already logged out gets 401.
+    """
+    claims = User.access_token_claims(token)
+    RevokedToken.revoke(db, claims["jti"], claims["expires_at"])
+    db.commit()
+
 
 @app.post("/auth/token", tags=["auth"])
 def login_form(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
