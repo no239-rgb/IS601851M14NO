@@ -10,7 +10,8 @@
   <!-- Favicon -->
   <link rel="icon" href="{{ url_for('static', path='img/favicon.ico') }}" type="image/x-icon">
   <link rel="stylesheet" href="https://rsms.me/inter/inter.css" />
-  <script src="https://unpkg.com/@tailwindcss/browser@4"></script>
+  <!-- Tailwind, compiled ahead of time from static/css/tailwind.input.css (no CDN needed) -->
+  <link rel="stylesheet" href="{{ url_for('static', path='css/tailwind.css') }}">
 
   <!-- Custom CSS -->
   <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
