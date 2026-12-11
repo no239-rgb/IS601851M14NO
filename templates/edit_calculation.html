@@ -489,7 +489,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         
         // Try to parse any error message from the API
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.detail || 'Failed to update calculation');
+        throw new Error(apiErrorMessage(errorData, 'Failed to update calculation'));
       }
       
       // Get the updated calculation
