@@ -97,3 +97,20 @@ def test_calculation_response_valid():
     assert calc_response.type == "subtraction"
     assert calc_response.inputs == [20, 5]
     assert calc_response.result == 15.5
+
+@pytest.mark.parametrize("bad_value", [float("inf"), float("-inf"), float("nan")])
+def test_calculation_create_rejects_non_finite_inputs(bad_value):
+    """
+    inf, -inf and nan are rejected. (Python's JSON parser turns 1e400, Infinity and NaN
+    in a request body into these values.)
+    """
+    with pytest.raises(ValidationError) as exc_info:
+        CalculationCreate(type="addition", inputs=[bad_value, 1], user_id=uuid4())
+    assert "inputs must be finite numbers" in str(exc_info.value).lower()
+
+@pytest.mark.parametrize("bad_value", [float("inf"), float("-inf"), float("nan")])
+def test_calculation_update_rejects_non_finite_inputs(bad_value):
+    """The same check applies when the inputs are updated."""
+    with pytest.raises(ValidationError) as exc_info:
+        CalculationUpdate(inputs=[2, bad_value])
+    assert "inputs must be finite numbers" in str(exc_info.value).lower()

@@ -24,11 +24,14 @@ from typing import List
 from fastapi import Body, FastAPI, Depends, HTTPException, status, Request, Form
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles  # For serving static files (CSS, JS)
 from fastapi.templating import Jinja2Templates  # For HTML templates
 
 from sqlalchemy.orm import Session  # SQLAlchemy database session
 
+import math
 import uvicorn  # ASGI server for running FastAPI apps
 
 # Application imports
@@ -69,6 +72,33 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan  # Pass our lifespan context manager
 )
+
+
+# ------------------------------------------------------------------------------
+# Validation errors with inf / nan in them
+# ------------------------------------------------------------------------------
+def _json_safe(value):
+    """Replace inf and nan (which JSON can't represent) with their text, recursively."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)  # "inf", "-inf" or "nan"
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """
+    Same 422 response as FastAPI's default, but JSON-safe. A 422 echoes the rejected
+    input back, and Python's JSON parser reads 1e400, Infinity and NaN as inf or nan,
+    which can't be written as JSON; the default handler then fails with 500.
+    """
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={"detail": _json_safe(jsonable_encoder(exc.errors()))},
+    )
 
 # ------------------------------------------------------------------------------
 # Static Files and Templates Configuration
@@ -359,7 +389,17 @@ def update_calculation(
 
     if calculation_update.inputs is not None:
         calculation.inputs = calculation_update.inputs
-        calculation.result = calculation.get_result()
+        try:
+            calculation.result = calculation.get_result()
+        except ValueError as e:
+            # e.g. a division whose new inputs include a zero divisor, or a result too
+            # large to store. Same response as create_calculation; roll back so the
+            # stored calculation is unchanged.
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
 
     calculation.updated_at = datetime.utcnow()
     db.commit()
