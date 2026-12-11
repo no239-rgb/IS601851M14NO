@@ -157,7 +157,7 @@
             logoutBtn.disabled = true;
             
             // Clear local storage
-            localStorage.clear();
+            clearSession();  // static/js/script.js
             
             // Show toast notification
             showToast('Logged out successfully', 'success');
