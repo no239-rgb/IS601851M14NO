@@ -374,7 +374,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       
       if (!response.ok) {
         if (response.status === 401) {
-          localStorage.clear();
+          clearSession();  // static/js/script.js
           window.location.href = '/login';
           return;
         }
@@ -476,7 +476,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       if (!response.ok) {
         if (response.status === 401) {
-          localStorage.clear();
+          clearSession();  // static/js/script.js
           window.location.href = '/login';
           return;
         } else if (response.status === 404) {

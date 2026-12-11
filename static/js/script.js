@@ -45,3 +45,12 @@ function parseNumberList(text) {
     }
     return { numbers };
 }
+
+// Log out locally: remove the session keys that login.html stores, and keep the
+// "Remember me" keys (remember_login, remembered_username), so the login form can still
+// fill in the username. (localStorage.clear() used to wipe those too.)
+const SESSION_KEYS = ['access_token', 'refresh_token', 'token_expires', 'user_id', 'username'];
+
+function clearSession() {
+    SESSION_KEYS.forEach(key => localStorage.removeItem(key));
+}

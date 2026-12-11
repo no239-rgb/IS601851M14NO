@@ -149,3 +149,80 @@ def test_register_server_validation_error_is_readable(page, base_url):
     message = page.locator("#errorMessage").inner_text()
     assert "[object Object]" not in message
     assert "50 characters" in message
+
+
+def login_via_page(page, base_url: str, user: dict, remember: bool = False) -> None:
+    page.goto(f"{base_url}/login")
+    page.fill("#username", user["username"])
+    page.fill("#password", PASSWORD)
+    if remember:
+        page.check("#remember")
+    page.click("button[type=submit]")
+    page.wait_for_url(f"{base_url}/dashboard", timeout=5000)
+
+
+# 6. Logout asks once; OK logs out
+@pytest.mark.e2e
+def test_logout_asks_once_and_logs_out(page, base_url):
+    user = new_user()
+    register_via_api(base_url, user)
+    login_via_page(page, base_url, user)
+    dialogs = []
+    page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
+
+    page.click("#layoutLogoutBtn")
+    page.wait_for_url(f"{base_url}/login", timeout=5000)
+
+    assert dialogs == ["Are you sure you want to logout?"], dialogs
+    assert page.evaluate("localStorage.getItem('access_token')") is None
+
+
+# 7. Cancel keeps the user logged in
+@pytest.mark.e2e
+def test_logout_cancel_keeps_session(page, base_url):
+    user = new_user()
+    register_via_api(base_url, user)
+    login_via_page(page, base_url, user)
+    dialogs = []
+    page.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))
+
+    page.click("#layoutLogoutBtn")
+    page.wait_for_timeout(1000)
+
+    assert len(dialogs) == 1, dialogs
+    assert page.url == f"{base_url}/dashboard"
+    assert page.evaluate("localStorage.getItem('access_token')") is not None
+
+
+# 8. "Remember me" survives a logout
+@pytest.mark.e2e
+def test_remember_me_survives_logout(page, base_url):
+    user = new_user()
+    register_via_api(base_url, user)
+    login_via_page(page, base_url, user, remember=True)
+    page.on("dialog", lambda d: d.accept())
+
+    page.click("#layoutLogoutBtn")
+    page.wait_for_url(f"{base_url}/login", timeout=5000)
+    page.reload()
+
+    expect(page.locator("#username")).to_have_value(user["username"])
+    expect(page.locator("#remember")).to_be_checked()
+    assert page.evaluate("localStorage.getItem('access_token')") is None
+
+
+# 9. "Remember me" also survives an expired session (the 401 path)
+@pytest.mark.e2e
+def test_remember_me_survives_expired_session(page, base_url):
+    user = new_user()
+    register_via_api(base_url, user)
+    login_via_page(page, base_url, user, remember=True)
+
+    # The server rejects the token (as after it expires); the dashboard sends the user to /login
+    page.evaluate("localStorage.setItem('access_token', 'expired.or.invalid')")
+    page.goto(f"{base_url}/dashboard")
+    page.wait_for_url(f"{base_url}/login", timeout=5000)
+
+    expect(page.locator("#username")).to_have_value(user["username"])
+    expect(page.locator("#remember")).to_be_checked()
+    assert page.evaluate("localStorage.getItem('access_token')") is None
