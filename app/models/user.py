@@ -187,6 +187,10 @@ class User(Base):
         password = user_data.get("password")
         if not password or len(password) < 6:
             raise ValueError("Password must be at least 6 characters long")
+        # bcrypt's limit; without this check hash_password's own error text was shown
+        if len(password.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 characters "
+                             "(accented letters and emoji count as more than one)")
         
         # Check for duplicate email or username, ignoring case: "JohnDoe" and
         # "johndoe" (or JOHN@example.com and john@example.com) are the same account.
