@@ -14,15 +14,22 @@ These models are designed for a calculator application that supports
 basic mathematical operations: addition, subtraction, multiplication, and division.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 import math
 import uuid
 from typing import List
 from sqlalchemy import Column, String, DateTime, ForeignKey, JSON, Float
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship, declared_attr
-from sqlalchemy.ext.declarative import declared_attr
 from app.database import Base
+
+def utcnow_naive() -> datetime:
+    """
+    Current UTC time without tzinfo: what the deprecated datetime.utcnow() returned.
+    The calculations table's timestamp columns are timezone-naive and hold UTC.
+    """
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 
 def _finite_result(value: float) -> float:
     """
@@ -139,7 +146,7 @@ class AbstractCalculation:
         """
         return Column(
             DateTime, 
-            default=datetime.utcnow,
+            default=utcnow_naive,
             nullable=False
         )
 
@@ -152,8 +159,8 @@ class AbstractCalculation:
         """
         return Column(
             DateTime, 
-            default=datetime.utcnow,
-            onupdate=datetime.utcnow,
+            default=utcnow_naive,
+            onupdate=utcnow_naive,
             nullable=False
         )
 
