@@ -276,7 +276,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         throw new Error('Failed to load calculation');
       }
       
-      const calc = await response.json();
+      const calc = await readJson(response);  // static/js/script.js
+      if (!calc) {
+        throw new Error(UNEXPECTED_RESPONSE);
+      }
       
       // Hide loading, show calculation card
       document.getElementById('loadingState').classList.add('hidden');
