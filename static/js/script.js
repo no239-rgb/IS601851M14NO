@@ -69,3 +69,37 @@ async function readJson(response) {
 
 // Shown when a successful response has no usable JSON body
 const UNEXPECTED_RESPONSE = 'The server sent an unexpected response. Please try again.';
+
+// Show a page's error or success alert (#errorAlert/#errorMessage or
+// #successAlert/#successMessage), hide the other one, and hide it again after 5 seconds.
+// Each alert keeps a single timer, so the timer of an earlier message cannot hide a
+// newer one early, and the two alerts are never shown together.
+const alertTimers = {};
+
+function hideAlert(kind) {
+    clearTimeout(alertTimers[kind]);
+    const alertBox = document.getElementById(`${kind}Alert`);
+    if (alertBox) {
+        alertBox.classList.add('hidden');
+        alertBox.classList.remove('opacity-0');
+    }
+}
+
+function showAlert(kind, message) {
+    const alertBox = document.getElementById(`${kind}Alert`);
+    const alertText = document.getElementById(`${kind}Message`);
+    if (!alertBox || !alertText) {
+        return;
+    }
+    hideAlert(kind === 'error' ? 'success' : 'error');
+    clearTimeout(alertTimers[kind]);
+
+    alertText.textContent = message;
+    alertBox.classList.remove('hidden', 'opacity-0');
+    alertTimers[kind] = setTimeout(() => {
+        alertBox.classList.add('opacity-0');  // fade out, then hide
+        alertTimers[kind] = setTimeout(() => hideAlert(kind), 300);
+    }, 5000);
+
+    alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
