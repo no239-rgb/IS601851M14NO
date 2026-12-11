@@ -150,3 +150,23 @@ def test_invalid_inputs_for_division():
     division = Division(user_id=dummy_user_id(), inputs=[10])
     with pytest.raises(ValueError, match="Inputs must be a list with at least two numbers."):
         division.get_result()
+
+@pytest.mark.parametrize("calc_class, inputs", [
+    (Addition, [1e308, 1e308]),
+    (Subtraction, [-1e308, 1e308]),
+    (Multiplication, [1e200, 1e200]),
+    (Division, [1e300, 1e-300]),
+])
+def test_result_too_large_raises_value_error(calc_class, inputs):
+    """
+    A result that overflows to inf must raise ValueError instead of being returned:
+    inf can't be sent as JSON, so a saved row with it would break the user's history.
+    """
+    calculation = calc_class(user_id=dummy_user_id(), inputs=inputs)
+    with pytest.raises(ValueError, match="too large"):
+        calculation.get_result()
+
+def test_large_but_finite_result_is_returned():
+    """Large results that are still finite are returned unchanged."""
+    multiplication = Multiplication(user_id=dummy_user_id(), inputs=[1e150, 1e150])
+    assert multiplication.get_result() == pytest.approx(1e300)
