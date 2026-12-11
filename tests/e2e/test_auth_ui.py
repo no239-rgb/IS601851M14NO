@@ -113,6 +113,37 @@ def test_register_short_password_shows_error(page, base_url):
     assert page.url == f"{base_url}/register"
 
 
+# 3b. Passwords over 72 bytes (bcrypt's limit) are stopped in the browser (#48)
+@pytest.mark.e2e
+@pytest.mark.parametrize("password", ["Aa1!" + "x" * 69, "Aa1!" + "é" * 35],
+                         ids=["73-ascii", "74-bytes-accented"])
+def test_register_password_over_72_bytes_shows_error(page, base_url, password):
+    user = new_user()
+    user["password"] = user["confirm_password"] = password
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if "/auth/register" in r.url else None)
+
+    page.goto(f"{base_url}/register")
+    fill_registration_form(page, user)
+    page.click("button[type=submit]")
+
+    expect(page.locator("#errorMessage")).to_contain_text("8-72 characters")
+    assert sent == [], "the form should not be submitted with an over-long password"
+
+
+# 3c. A 72-byte password with accented letters registers
+@pytest.mark.e2e
+def test_register_password_of_72_bytes_succeeds(page, base_url):
+    user = new_user()
+    user["password"] = user["confirm_password"] = "Aa1!" + "é" * 34  # 38 characters
+    page.goto(f"{base_url}/register")
+    fill_registration_form(page, user)
+    with page.expect_response("**/auth/register") as response_info:
+        page.click("button[type=submit]")
+    assert response_info.value.status == 201
+    expect(page.locator("#successAlert")).to_be_visible()
+
+
 # 4. Wrong password returns 401 and shows an error
 @pytest.mark.e2e
 def test_login_wrong_password_shows_error(page, base_url):
