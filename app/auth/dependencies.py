@@ -3,6 +3,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.schemas.user import UserResponse
+from app.models.revoked_token import RevokedToken
 from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/token")
@@ -24,11 +25,14 @@ def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
 
-    user_id = User.verify_token(token)
-    if user_id is None:
+    claims = User.access_token_claims(token)
+    if claims is None:
+        raise credentials_exception
+    # A token that was logged out (POST /auth/logout) no longer works
+    if RevokedToken.is_revoked(db, claims["jti"]):
         raise credentials_exception
 
-    user = db.query(User).filter(User.id == user_id).first()
+    user = db.query(User).filter(User.id == claims["user_id"]).first()
     if user is None:
         raise credentials_exception
 
