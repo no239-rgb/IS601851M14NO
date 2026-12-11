@@ -392,8 +392,16 @@ document.addEventListener('DOMContentLoaded', function() {
       return;
     }
 
+    // Operation type and division by zero (static/js/script.js)
+    const calcType = document.getElementById('calcType').value;
+    const calculationError = checkCalculation(calcType, inputs);
+    if (calculationError) {
+      showError(calculationError);
+      return;
+    }
+
     const newCalc = {
-      type: document.getElementById('calcType').value,
+      type: calcType,
       inputs
     };
 
