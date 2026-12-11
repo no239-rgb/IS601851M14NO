@@ -240,7 +240,12 @@ def fastapi_server():
         logger.info("Test server stopped.")
     except subprocess.TimeoutExpired:
         process.kill()
+        process.wait()
         logger.warning("Test server forcefully stopped.")
+    finally:
+        # Close the output pipes (otherwise Python reports them as unclosed files)
+        process.stdout.close()
+        process.stderr.close()
 
 # ======================================================================================
 # Playwright Fixtures for UI Testing

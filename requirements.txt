@@ -1,7 +1,7 @@
 # Python 3.12. Full pinned list, generated with pip freeze from these top-level packages:
 #   fastapi uvicorn pydantic pydantic-settings email_validator "SQLAlchemy>=2.0,<2.1"
 #   psycopg2-binary Jinja2 python-multipart "python-jose[cryptography]" passlib bcrypt
-#   python-dotenv requests httpx pytest pytest-cov Faker playwright
+#   python-dotenv requests httpx2 pytest pytest-cov Faker playwright
 # SQLAlchemy stays on 2.0: 2.1 changes the default PostgreSQL driver to psycopg 3.
 # Test tools (pytest, Playwright, Faker) are kept on purpose so tests can run inside
 # the app container.
@@ -22,8 +22,8 @@ Faker==40.69.0
 fastapi==0.166.0
 greenlet==3.5.6
 h11==0.16.0
-httpcore==1.0.9
-httpx==0.29.0
+httpcore2==2.18.1
+httpx2==2.18.1
 idna==3.21
 iniconfig==2.3.1
 Jinja2==3.1.6
@@ -50,6 +50,7 @@ rsa==4.9.1
 six==1.17.0
 SQLAlchemy==2.0.59
 starlette==1.10.0
+truststore==0.10.5
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 urllib3==2.8.0

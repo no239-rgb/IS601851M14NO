@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 from uuid import uuid4
-from datetime import datetime
+from datetime import datetime, timezone
 from app.schemas.calculation import (
     CalculationCreate,
     CalculationUpdate,
@@ -88,8 +88,8 @@ def test_calculation_response_valid():
         "type": "subtraction",
         "inputs": [20, 5],
         "result": 15.5,
-        "created_at": datetime.utcnow(),
-        "updated_at": datetime.utcnow(),
+        "created_at": datetime.now(timezone.utc),
+        "updated_at": datetime.now(timezone.utc),
     }
     calc_response = CalculationResponse(**data)
     assert calc_response.id is not None
