@@ -493,6 +493,95 @@ def test_edit_result_too_large_shows_error_and_saves_nothing(logged_in, base_url
 
 
 # ---------------------------------------------------------------------------
+# Bug #45: UI polish (alerts, clear button, Save during the redirect)
+# ---------------------------------------------------------------------------
+@pytest.mark.e2e
+def test_alert_timer_of_earlier_message_does_not_hide_newer_one(logged_in):
+    page = logged_in
+    page.fill("#calcInputs", "5")
+    page.click("#calculationForm button[type=submit]")
+    expect(page.locator("#errorAlert")).to_be_visible()
+
+    page.wait_for_timeout(3500)
+    page.fill("#calcInputs", "5, abc")
+    page.click("#calculationForm button[type=submit]")
+    expect(page.locator("#errorMessage")).to_have_text('"abc" is not a valid number.')
+
+    # 6 s after the first message (its timer would fire at 5 s), the newer one is still shown
+    page.wait_for_timeout(2500)
+    expect(page.locator("#errorAlert")).to_be_visible()
+    # ...and it is hidden 5 s after it appeared
+    expect(page.locator("#errorAlert")).to_be_hidden(timeout=3000)
+
+
+@pytest.mark.e2e
+def test_error_alert_replaces_success_alert(logged_in):
+    page = logged_in
+    page.fill("#calcInputs", "1, 2")
+    page.click("#calculationForm button[type=submit]")
+    expect(page.locator("#successAlert")).to_be_visible()
+
+    page.fill("#calcInputs", "1")
+    page.click("#calculationForm button[type=submit]")
+    expect(page.locator("#errorAlert")).to_be_visible()
+    expect(page.locator("#successAlert")).to_be_hidden()
+
+    page.fill("#calcInputs", "3, 4")
+    page.click("#calculationForm button[type=submit]")
+    expect(page.locator("#successAlert")).to_be_visible()
+    expect(page.locator("#errorAlert")).to_be_hidden()
+
+
+@pytest.mark.e2e
+def test_clear_button_goes_away_after_adding(logged_in):
+    page = logged_in
+    page.fill("#calcInputs", "1, 2")
+    expect(page.locator(".clear-button")).to_have_count(1)
+    page.click("#calculationForm button[type=submit]")
+    expect(page.locator("#successAlert")).to_be_visible()
+
+    expect(page.locator("#calcInputs")).to_have_value("")
+    expect(page.locator(".clear-button")).to_have_count(0)
+
+
+@pytest.mark.e2e
+def test_edit_save_stays_disabled_until_redirect(logged_in, base_url, user):
+    calc = create_calc(base_url, user, "addition", [1, 2])
+    page = logged_in
+    page.goto(f"{base_url}/dashboard/edit/{calc['id']}")
+    expect(page.locator("#editCard")).to_be_visible()
+    puts = []
+    page.on("request", lambda r: puts.append(r.url) if r.method == "PUT" else None)
+    save = page.locator("#editCalculationForm button[type=submit]")
+
+    page.fill("#calcInputs", "3, 4")
+    with page.expect_response(f"**/calculations/{calc['id']}"):
+        save.click()
+    # During the 1.5-second wait before the View page, Save cannot be used again
+    expect(save).to_be_disabled()
+    expect(save).to_have_text("Saved")
+    page.press("#calcInputs", "Enter")
+    page.wait_for_url(f"{base_url}/dashboard/view/{calc['id']}", timeout=5000)
+    assert len(puts) == 1, puts
+
+
+@pytest.mark.e2e
+def test_view_shows_last_updated_only_after_an_edit(logged_in, base_url, user):
+    calc = create_calc(base_url, user, "addition", [1, 2])
+    page = logged_in
+    page.goto(f"{base_url}/dashboard/view/{calc['id']}")
+    expect(page.locator("#calcDetails")).to_contain_text("Created")
+    expect(page.locator("#calcDetails")).not_to_contain_text("Last Updated")
+
+    page.wait_for_timeout(1500)  # an edit made more than a second after creation
+    response = requests.put(f"{base_url}/calculations/{calc['id']}",
+                            headers=user["headers"], json={"inputs": [5, 6]})
+    assert response.status_code == 200
+    page.reload()
+    expect(page.locator("#calcDetails")).to_contain_text("Last Updated")
+
+
+# ---------------------------------------------------------------------------
 # Delete
 # ---------------------------------------------------------------------------
 @pytest.mark.e2e
