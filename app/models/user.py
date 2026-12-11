@@ -17,7 +17,7 @@ The User model is designed to follow security best practices:
 
 import uuid
 from datetime import datetime, timezone, timedelta
-from sqlalchemy import Column, String, Boolean, DateTime, or_
+from sqlalchemy import Column, String, Boolean, DateTime, func, or_
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import relationship
 from app.core.config import get_settings
@@ -179,9 +179,14 @@ class User(Base):
         if not password or len(password) < 6:
             raise ValueError("Password must be at least 6 characters long")
         
-        # Check for duplicate email or username
+        # Check for duplicate email or username, ignoring case: "JohnDoe" and
+        # "johndoe" (or JOHN@example.com and john@example.com) are the same account.
+        # The username and email are stored as entered.
         existing_user = db.query(cls).filter(
-            or_(cls.email == user_data["email"], cls.username == user_data["username"])
+            or_(
+                func.lower(cls.email) == user_data["email"].lower(),
+                func.lower(cls.username) == user_data["username"].lower(),
+            )
         ).first()
         if existing_user:
             raise ValueError("Username or email already exists")
@@ -213,8 +218,10 @@ class User(Base):
         Returns:
             dict: Authentication result with tokens and user data, or None if authentication fails
         """
+        # Usernames and emails are matched ignoring case (see register)
+        login_name = username_or_email.lower()
         user = db.query(cls).filter(
-            or_(cls.username == username_or_email, cls.email == username_or_email)
+            or_(func.lower(cls.username) == login_name, func.lower(cls.email) == login_name)
         ).first()
 
         if not user or not user.verify_password(password):
