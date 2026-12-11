@@ -98,17 +98,23 @@ class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class UserLogin(BaseModel):
-    """Schema for user login"""
+    """
+    Schema for user login. Only checks that both fields are filled in: a wrong
+    username or password of any length gets 401 "Invalid username or password", like
+    /auth/token. (Registration's minimum lengths used to give 422 here, which revealed
+    the password rules and differed from a wrong password.) The upper limits only
+    guard against oversized requests; 254 fits any email address.
+    """
     username: str = Field(
         ...,
-        min_length=3,
-        max_length=50,
+        min_length=1,
+        max_length=254,
         examples=["johndoe"],
         description="Username or email"
     )
     password: str = Field(
         ...,
-        min_length=8,
+        min_length=1,
         max_length=128,
         examples=["SecurePass123!"],
         description="Password"
