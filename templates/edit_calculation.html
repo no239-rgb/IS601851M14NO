@@ -389,7 +389,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         throw new Error('Failed to load calculation');
       }
       
-      const calc = await response.json();
+      const calc = await readJson(response);  // static/js/script.js
+      if (!calc) {
+        throw new Error(UNEXPECTED_RESPONSE);
+      }
       
       // Hide loading, show edit form
       document.getElementById('loadingState').classList.add('hidden');
@@ -484,12 +487,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         
         // Try to parse any error message from the API
-        const errorData = await response.json().catch(() => ({}));
+        const errorData = await readJson(response);
         throw new Error(apiErrorMessage(errorData, 'Failed to update calculation'));
       }
       
       // Get the updated calculation
-      const updatedCalc = await response.json();
+      const updatedCalc = await readJson(response);
+      if (!updatedCalc) {
+        throw new Error(UNEXPECTED_RESPONSE);
+      }
 
       // Use toast notification if available in layout
       if (typeof window.showToast === 'function') {

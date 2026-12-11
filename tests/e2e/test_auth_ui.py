@@ -226,3 +226,55 @@ def test_remember_me_survives_expired_session(page, base_url):
     expect(page.locator("#username")).to_have_value(user["username"])
     expect(page.locator("#remember")).to_be_checked()
     assert page.evaluate("localStorage.getItem('access_token')") is None
+
+
+# Bug #22: replies that are not JSON (a plain-text 500, a proxy's HTML page)
+PLAIN_500 = {"status": 500, "content_type": "text/plain", "body": "Internal Server Error"}
+HTML_200 = {"status": 200, "content_type": "text/html", "body": "<html><body>Proxy page</body></html>"}
+
+
+def assert_no_parser_message(page) -> None:
+    text = page.locator("#errorMessage").inner_text()
+    assert "JSON" not in text and "Unexpected token" not in text, text
+
+
+# 10. Register: a plain-text 500 shows the page's own message
+@pytest.mark.e2e
+def test_register_server_error_without_json_shows_readable_error(page, base_url):
+    page.route("**/auth/register", lambda route: route.fulfill(**PLAIN_500))
+    page.goto(f"{base_url}/register")
+    fill_registration_form(page, new_user())
+    page.click("button[type=submit]")
+
+    expect(page.locator("#errorMessage")).to_have_text("Registration failed")
+    assert_no_parser_message(page)
+    expect(page.locator("button[type=submit]")).to_be_enabled()
+
+
+# 11. Login: a plain-text 500 shows the page's own message
+@pytest.mark.e2e
+def test_login_server_error_without_json_shows_readable_error(page, base_url):
+    page.route("**/auth/login", lambda route: route.fulfill(**PLAIN_500))
+    page.goto(f"{base_url}/login")
+    page.fill("#username", "someone")
+    page.fill("#password", PASSWORD)
+    page.click("button[type=submit]")
+
+    expect(page.locator("#errorMessage")).to_have_text("Login failed")
+    assert_no_parser_message(page)
+    assert page.evaluate("localStorage.getItem('access_token')") is None
+
+
+# 12. Login: a 200 that is not JSON does not log in
+@pytest.mark.e2e
+def test_login_success_without_json_shows_error_and_stores_nothing(page, base_url):
+    page.route("**/auth/login", lambda route: route.fulfill(**HTML_200))
+    page.goto(f"{base_url}/login")
+    page.fill("#username", "someone")
+    page.fill("#password", PASSWORD)
+    page.click("button[type=submit]")
+
+    expect(page.locator("#errorMessage")).to_have_text(
+        "The server sent an unexpected response. Please try again.")
+    assert page.evaluate("localStorage.getItem('access_token')") is None
+    assert page.url == f"{base_url}/login"

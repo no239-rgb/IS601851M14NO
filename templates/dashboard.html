@@ -235,7 +235,10 @@ document.addEventListener('DOMContentLoaded', function() {
         throw new Error('Failed to load calculations');
       }
 
-      const calculations = await response.json();
+      const calculations = await readJson(response);  // static/js/script.js
+      if (!Array.isArray(calculations)) {
+        throw new Error(UNEXPECTED_RESPONSE);
+      }
       tableBody.innerHTML = '';
 
       if (calculations.length === 0) {
@@ -445,12 +448,15 @@ document.addEventListener('DOMContentLoaded', function() {
           return;
         }
         
-        const errorData = await response.json();
+        const errorData = await readJson(response);  // static/js/script.js
         throw new Error(apiErrorMessage(errorData, 'Failed to create calculation'));
       }
       
       // Get the created calculation data
-      const result = await response.json();
+      const result = await readJson(response);
+      if (!result) {
+        throw new Error(UNEXPECTED_RESPONSE);
+      }
       
       showSuccess(`Calculation complete: ${result.result}`);
       form.reset();

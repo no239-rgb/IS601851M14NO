@@ -178,10 +178,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify(formData)
             });
 
-            const data = await response.json();
+            const data = await readJson(response);  // static/js/script.js
 
             if (!response.ok) {
                 throw new Error(apiErrorMessage(data, 'Login failed'));
+            }
+            if (!data) {
+                throw new Error(UNEXPECTED_RESPONSE);
             }
 
             // Store tokens and user data

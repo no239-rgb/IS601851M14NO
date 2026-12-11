@@ -187,6 +187,72 @@ def test_dates_are_shown_in_the_browsers_time_zone(browser_context, base_url, us
         context.close()
 
 
+# Bug #22: replies that are not JSON (a plain-text 500, a proxy's HTML page)
+PLAIN_500 = {"status": 500, "content_type": "text/plain", "body": "Internal Server Error"}
+HTML_200 = {"status": 200, "content_type": "text/html", "body": "<html><body>Proxy page</body></html>"}
+UNEXPECTED = "The server sent an unexpected response. Please try again."
+
+
+def assert_no_parser_message(page) -> None:
+    text = page.locator("#errorMessage").inner_text()
+    assert "JSON" not in text and "Unexpected token" not in text, text
+
+
+@pytest.mark.e2e
+def test_add_server_error_without_json_shows_readable_error(logged_in, base_url, user):
+    page = logged_in
+    page.route("**/calculations",
+               lambda route: route.fulfill(**PLAIN_500) if route.request.method == "POST"
+               else route.continue_())
+    page.fill("#calcInputs", "1, 2")
+    page.click("#calculationForm button[type=submit]")
+
+    expect(page.locator("#errorMessage")).to_have_text("Failed to create calculation")
+    assert_no_parser_message(page)
+    expect(page.locator("#calculationForm button[type=submit]")).to_be_enabled()
+
+
+@pytest.mark.e2e
+def test_browse_reply_without_json_shows_readable_error(page, base_url, user):
+    # Log in by storing the user's token (login_in_browser waits for a table that
+    # never loads here)
+    page.goto(f"{base_url}/login")
+    token = user["headers"]["Authorization"].removeprefix("Bearer ")
+    page.evaluate("t => localStorage.setItem('access_token', t)", token)
+    page.route("**/calculations", lambda route: route.fulfill(**HTML_200))
+    page.goto(f"{base_url}/dashboard")
+
+    expect(page.locator("#errorMessage")).to_have_text(UNEXPECTED)
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("view", ["view", "edit"])
+def test_read_reply_without_json_shows_error_state(logged_in, base_url, user, view):
+    calc = create_calc(base_url, user, "addition", [1, 2])
+    page = logged_in
+    page.route(f"**/calculations/{calc['id']}", lambda route: route.fulfill(**HTML_200))
+    page.goto(f"{base_url}/dashboard/{view}/{calc['id']}")
+
+    expect(page.locator("#errorState")).to_be_visible()
+    expect(page.locator("#loadingState")).to_be_hidden()
+
+
+@pytest.mark.e2e
+def test_edit_server_error_without_json_shows_readable_error(logged_in, base_url, user):
+    calc = create_calc(base_url, user, "addition", [1, 2])
+    page = logged_in
+    page.goto(f"{base_url}/dashboard/edit/{calc['id']}")
+    expect(page.locator("#editCard")).to_be_visible()
+    page.route(f"**/calculations/{calc['id']}",
+               lambda route: route.fulfill(**PLAIN_500) if route.request.method == "PUT"
+               else route.continue_())
+    page.fill("#calcInputs", "3, 4")
+    page.click("#editCalculationForm button[type=submit]")
+
+    expect(page.locator("#errorMessage")).to_have_text("Failed to update calculation")
+    assert_no_parser_message(page)
+
+
 # ---------------------------------------------------------------------------
 # Edit
 # ---------------------------------------------------------------------------

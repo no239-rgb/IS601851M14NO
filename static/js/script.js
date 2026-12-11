@@ -54,3 +54,18 @@ const SESSION_KEYS = ['access_token', 'refresh_token', 'token_expires', 'user_id
 function clearSession() {
     SESSION_KEYS.forEach(key => localStorage.removeItem(key));
 }
+
+// Read a fetch response's body as JSON. Returns null when the body is empty or is not
+// JSON, e.g. a plain-text "Internal Server Error" page or a proxy's HTML error page.
+// (response.json() throws there, and pages used to show the parser's message, such as
+// 'Unexpected token 'I', "Internal S"... is not valid JSON'.)
+async function readJson(response) {
+    try {
+        return await response.json();
+    } catch {
+        return null;
+    }
+}
+
+// Shown when a successful response has no usable JSON body
+const UNEXPECTED_RESPONSE = 'The server sent an unexpected response. Please try again.';
