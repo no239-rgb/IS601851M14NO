@@ -46,7 +46,7 @@ jobs:
           source venv/bin/activate
           pip install --upgrade pip
           pip install -r requirements.txt
-          playwright install  # if you use Playwright for e2e tests
+          playwright install --with-deps --only-shell chromium  # headless Chromium and its system libraries, for tests/e2e
       
       - name: Run tests
         env:
