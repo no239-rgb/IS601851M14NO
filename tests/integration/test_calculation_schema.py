@@ -114,3 +114,26 @@ def test_calculation_update_rejects_non_finite_inputs(bad_value):
     with pytest.raises(ValidationError) as exc_info:
         CalculationUpdate(inputs=[2, bad_value])
     assert "inputs must be finite numbers" in str(exc_info.value).lower()
+
+def test_calculation_response_marks_naive_times_as_utc():
+    """
+    The calculations table stores naive UTC times; the response must send them as UTC
+    (with "Z"), or browsers read them as local time.
+    """
+    naive = datetime(2026, 12, 11, 15, 30, 0)
+    calc_response = CalculationResponse(
+        id=uuid4(), user_id=uuid4(), type="addition", inputs=[1, 2], result=3,
+        created_at=naive, updated_at=naive,
+    )
+    assert calc_response.created_at == naive.replace(tzinfo=timezone.utc)
+    assert calc_response.updated_at.tzinfo == timezone.utc
+    assert calc_response.model_dump(mode="json")["created_at"] == "2026-12-11T15:30:00Z"
+
+def test_calculation_response_keeps_aware_times():
+    """Times that already carry a timezone are left unchanged."""
+    aware = datetime(2026, 12, 11, 10, 30, 0, tzinfo=timezone.utc)
+    calc_response = CalculationResponse(
+        id=uuid4(), user_id=uuid4(), type="addition", inputs=[1, 2], result=3,
+        created_at=aware, updated_at=aware,
+    )
+    assert calc_response.created_at == aware
