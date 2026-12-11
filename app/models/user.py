@@ -17,7 +17,7 @@ The User model is designed to follow security best practices:
 
 import uuid
 from datetime import datetime, timezone, timedelta
-from sqlalchemy import Column, String, Boolean, DateTime, func, or_
+from sqlalchemy import Column, String, Boolean, DateTime, Index, func, or_
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import relationship
 from app.core.config import get_settings
@@ -70,6 +70,15 @@ class User(Base):
                    unique=True,       # Prevent duplicate emails
                    nullable=False, 
                    index=True)        # Index for faster lookups and login
+
+    # Usernames and emails are unique ignoring case ("JohnDoe" = "johndoe"). register()
+    # checks this first; these indexes make the database enforce it too, so two
+    # registrations sent at the same moment cannot both succeed.
+    # (They refer to the columns above, not to the text "username" / "email".)
+    __table_args__ = (
+        Index("uq_users_username_lower", func.lower(username), unique=True),
+        Index("uq_users_email_lower", func.lower(email), unique=True),
+    )
     
     password = Column(String, 
                       nullable=False) # Stored as hashed, not plaintext
