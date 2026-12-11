@@ -4,7 +4,7 @@ import secrets
 from functools import lru_cache
 from pydantic import Field
 from pydantic_settings import BaseSettings
-from typing import Optional, List
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +28,9 @@ class Settings(BaseSettings):
 
     # Security
     BCRYPT_ROUNDS: int = 12
-    CORS_ORIGINS: List[str] = ["*"]
+    # No CORS settings: the pages are served by this app, so the browser calls the API
+    # from the same origin and CORS never applies. If a separate front end is added,
+    # install CORSMiddleware in app/main.py with that front end's exact origin, not "*".
 
     # Redis (optional, for token blacklisting)
     REDIS_URL: Optional[str] = "redis://localhost:6379/0"
