@@ -16,3 +16,32 @@ function apiErrorMessage(data, fallback) {
     }
     return fallback;
 }
+
+// Parse a comma-separated list such as "5, 10.5, -3e2" into numbers.
+// Every entry must be a whole, valid, finite number. (parseFloat alone reads "10px" as
+// 10, and the pages used to drop entries like "abc" silently, so "5, abc, 10px" was
+// calculated as 5 + 10.) Returns { numbers } or { error } naming the first bad entry.
+// An empty input gives { numbers: [] }, so callers can show their own
+// "at least two numbers" message.
+function parseNumberList(text) {
+    const entries = String(text).split(',').map(entry => entry.trim());
+    if (entries.length === 1 && entries[0] === '') {
+        return { numbers: [] };
+    }
+    const numbers = [];
+    for (const entry of entries) {
+        if (entry === '') {
+            return { error: 'There is an empty entry: check for extra commas.' };
+        }
+        // Checked with a pattern first: Number() also accepts "", "0x10" and "Infinity"
+        if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(entry)) {
+            return { error: `"${entry}" is not a valid number.` };
+        }
+        const value = Number(entry);
+        if (!Number.isFinite(value)) {
+            return { error: `"${entry}" is too large.` };
+        }
+        numbers.push(value);
+    }
+    return { numbers };
+}

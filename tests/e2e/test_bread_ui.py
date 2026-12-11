@@ -208,6 +208,28 @@ def test_edit_with_one_number_shows_error_and_saves_nothing(logged_in, base_url,
 
 
 @pytest.mark.e2e
+def test_edit_invalid_number_shows_error_and_saves_nothing(logged_in, base_url, user):
+    calc = create_calc(base_url, user, "addition", [1, 2])
+    page = logged_in
+    page.goto(f"{base_url}/dashboard/edit/{calc['id']}")
+    expect(page.locator("#editCard")).to_be_visible()
+    puts = []
+    page.on("request", lambda r: puts.append(r.url) if r.method == "PUT" else None)
+
+    page.fill("#calcInputs", "5, abc, 10px")
+    # The live preview doesn't calculate with the bad entry
+    expect(page.locator("#previewResult")).to_contain_text("Enter at least two valid numbers")
+    page.click("#editCalculationForm button[type=submit]")
+
+    expect(page.locator("#errorAlert")).to_be_visible()
+    expect(page.locator("#errorMessage")).to_have_text('"abc" is not a valid number.')
+    expect(page.locator("#inputHelp")).to_have_text('"abc" is not a valid number.')
+    assert puts == []
+    saved = get_calc(base_url, user, calc["id"]).json()
+    assert saved["inputs"] == [1, 2]
+
+
+@pytest.mark.e2e
 def test_edit_division_by_zero_shows_error_and_saves_nothing(logged_in, base_url, user):
     calc = create_calc(base_url, user, "division", [10, 2])
     page = logged_in
@@ -262,6 +284,39 @@ def test_add_with_one_number_shows_error_and_sends_nothing(logged_in, base_url, 
     expect(page.locator("#errorMessage")).to_contain_text("at least two valid numbers")
     assert posts == []
     assert list_calcs(base_url, user) == []
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("entered, bad_entry", [
+    ("5, abc, 10px", "abc"),
+    ("5, 10px", "10px"),
+    ("0x10, 2", "0x10"),
+])
+def test_add_invalid_number_shows_error_and_sends_nothing(logged_in, base_url, user, entered, bad_entry):
+    """Every entry must be a valid number; nothing is dropped or changed silently."""
+    page = logged_in
+    posts = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+
+    page.fill("#calcInputs", entered)
+    page.click("#calculationForm button[type=submit]")
+
+    expect(page.locator("#errorAlert")).to_be_visible()
+    expect(page.locator("#errorMessage")).to_have_text(f'"{bad_entry}" is not a valid number.')
+    assert posts == []
+    assert list_calcs(base_url, user) == []
+
+
+@pytest.mark.e2e
+def test_add_accepts_all_valid_number_formats(logged_in, base_url, user):
+    page = logged_in
+    page.select_option("#calcType", "addition")
+    page.fill("#calcInputs", " -2.5 ,1e3, .5, +4 ")
+    with page.expect_response("**/calculations") as response_info:
+        page.click("#calculationForm button[type=submit]")
+    assert response_info.value.status == 201
+    assert response_info.value.json()["inputs"] == [-2.5, 1000, 0.5, 4]
+    expect(page.locator("#successMessage")).to_contain_text("Calculation complete: 1002")
 
 
 @pytest.mark.e2e
