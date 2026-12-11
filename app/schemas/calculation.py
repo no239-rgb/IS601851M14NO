@@ -17,7 +17,7 @@ import math
 from pydantic import BaseModel, Field, ConfigDict, model_validator, field_validator
 from typing import List, Optional
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime, timezone
 
 class CalculationType(str, Enum):
     """
@@ -258,6 +258,18 @@ class CalculationResponse(CalculationBase):
         description="Result of the calculation",
         examples=[15.5]
     )
+
+    @field_validator("created_at", "updated_at", mode="after")
+    @classmethod
+    def mark_as_utc(cls, value: datetime) -> datetime:
+        """
+        The calculations table stores UTC times without a timezone. Mark them as UTC so
+        the API sends e.g. "2026-12-11T14:25:48Z": without the "Z", browsers read the
+        time as local time and show it hours off.
+        """
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
 
     model_config = ConfigDict(
         # Allow conversion from SQLAlchemy models to this Pydantic model
