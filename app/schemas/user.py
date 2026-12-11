@@ -32,17 +32,33 @@ class UserBase(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+# bcrypt, which hashes the passwords, reads at most 72 bytes and the installed version
+# refuses anything longer. Passwords are limited to that, with a clear message. Plain
+# letters, digits and symbols are 1 byte each; accented letters and emoji take 2-4.
+PASSWORD_MAX_BYTES = 72
+PASSWORD_TOO_LONG = (
+    "Password must be at most 72 characters "
+    "(accented letters and emoji count as more than one)"
+)
+
+
+def check_password_length(password: str) -> None:
+    """Raise ValueError if bcrypt cannot hash the password."""
+    if len(password.encode("utf-8")) > PASSWORD_MAX_BYTES:
+        raise ValueError(PASSWORD_TOO_LONG)
+
+
 class UserCreate(UserBase):
     """Schema for user creation with password validation"""
     password: str = Field(
         min_length=8,
-        max_length=128,
+        max_length=PASSWORD_MAX_BYTES,
         examples=["SecurePass123!"],
-        description="User's password (8-128 characters)"
+        description="User's password (8-72 characters)"
     )
     confirm_password: str = Field(
         min_length=8,
-        max_length=128,
+        max_length=PASSWORD_MAX_BYTES,
         examples=["SecurePass123!"],
         description="Password confirmation"
     )
@@ -60,6 +76,7 @@ class UserCreate(UserBase):
         password = self.password
         if len(password) < 8:
             raise ValueError("Password must be at least 8 characters long")
+        check_password_length(password)
         if not any(char.isupper() for char in password):
             raise ValueError("Password must contain at least one uppercase letter")
         if not any(char.islower() for char in password):
@@ -172,14 +189,14 @@ class PasswordUpdate(BaseModel):
     new_password: str = Field(
         ...,
         min_length=8,
-        max_length=128,
+        max_length=PASSWORD_MAX_BYTES,
         examples=["NewPass123!"],
-        description="New password"
+        description="New password (8-72 characters)"
     )
     confirm_new_password: str = Field(
         ...,
         min_length=8,
-        max_length=128,
+        max_length=PASSWORD_MAX_BYTES,
         examples=["NewPass123!"],
         description="Confirm new password"
     )
@@ -191,6 +208,7 @@ class PasswordUpdate(BaseModel):
             raise ValueError("New password and confirmation do not match")
         if self.current_password == self.new_password:
             raise ValueError("New password must be different from current password")
+        check_password_length(self.new_password)
         return self
 
     model_config = ConfigDict(
