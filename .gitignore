@@ -6,4 +6,3 @@ __pycache__/
 .pytest_cache
 htmlcov
 .env
-test_e2e.bk
