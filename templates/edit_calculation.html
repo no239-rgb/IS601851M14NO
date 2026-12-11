@@ -310,10 +310,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   function updatePreview() {
     const type = calcTypeInput.value;
     const inputsString = calcInputsInput.value;
-    const inputs = inputsString
-      .split(',')
-      .map(num => parseFloat(num.trim()))
-      .filter(num => !isNaN(num));
+    const parsed = parseNumberList(inputsString);  // static/js/script.js
+    const inputs = parsed.numbers || [];
     
     // Create appropriate operator symbol
     let operator;
@@ -335,7 +333,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     
     // Update preview section
-    if (inputs.length < 2) {
+    if (parsed.error || inputs.length < 2) {
       previewResult.innerHTML = `
         <p class="text-gray-500 text-center">
           Enter at least two valid numbers to see the preview
@@ -423,20 +421,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     const submitButton = e.target.querySelector('button[type="submit"]');
     const originalButtonContent = submitButton.innerHTML;
     
-    // Parse input string into an array of floats
-    const newInputs = calcInputsInput.value
-      .split(',')
-      .map(num => parseFloat(num.trim()))
-      .filter(num => !isNaN(num));
+    // Parse the input string into numbers; every entry must be a valid number
+    const parsed = parseNumberList(calcInputsInput.value);  // static/js/script.js
+    const newInputs = parsed.numbers || [];
 
     // Validate inputs
-    if (newInputs.length < 2) {
-      showError('Please enter at least two valid numbers separated by commas.');
+    if (parsed.error || newInputs.length < 2) {
+      showError(parsed.error || 'Please enter at least two valid numbers separated by commas.');
       
       // Add error class to the input
       calcInputsInput.classList.add('border-red-500', 'bg-red-50');
       document.getElementById('inputHelp').classList.add('text-red-500');
-      document.getElementById('inputHelp').textContent = 'At least two valid numbers are required.';
+      document.getElementById('inputHelp').textContent = parsed.error || 'At least two valid numbers are required.';
       
       // Focus the input
       calcInputsInput.focus();
