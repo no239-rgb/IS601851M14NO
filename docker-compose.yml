@@ -10,8 +10,8 @@ services:
       PYTHONUNBUFFERED: 1
       DATABASE_URL: postgresql://postgres:postgres@db:5432/fastapi_db
       TEST_DATABASE_URL: postgresql://postgres:postgres@db:5432/fastapi_test_db
-      JWT_SECRET_KEY: "super-secret-key-for-jwt-min-32-chars"
-      JWT_REFRESH_SECRET_KEY: "super-refresh-secret-key-min-32-chars"
+      # JWT_SECRET_KEY and JWT_REFRESH_SECRET_KEY are not set here, so no secret is
+      # committed: the app reads them from .env (mounted with the project folder).
       ACCESS_TOKEN_EXPIRE_MINUTES: 30
       REFRESH_TOKEN_EXPIRE_DAYS: 7
       BCRYPT_ROUNDS: 12
@@ -25,12 +25,14 @@ services:
 
   db:
     image: postgres:17
+    # Development-only credentials. The port is published on 127.0.0.1 only, so
+    # nothing outside this machine can reach the database with them.
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: fastapi_db
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
@@ -44,11 +46,12 @@ services:
 
   pgadmin:
     image: dpage/pgadmin4
+    # Development-only login, reachable from this machine only (127.0.0.1).
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@example.com
       PGADMIN_DEFAULT_PASSWORD: admin
     ports:
-      - "5050:80"
+      - "127.0.0.1:5050:80"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
     depends_on:
