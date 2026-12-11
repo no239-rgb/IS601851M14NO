@@ -178,41 +178,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Alert helper functions
   function showError(msg) {
-    const errorAlert = document.getElementById('errorAlert');
-    const errorMessage = document.getElementById('errorMessage');
-    errorMessage.textContent = msg;
-    errorAlert.classList.remove('hidden');
-    
-    // Auto hide after 5 seconds
-    setTimeout(() => {
-      errorAlert.classList.add('opacity-0');
-      setTimeout(() => {
-        errorAlert.classList.add('hidden');
-        errorAlert.classList.remove('opacity-0');
-      }, 300);
-    }, 5000);
-    
-    // Scroll to the error message if not visible
-    errorAlert.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showAlert('error', msg);  // static/js/script.js
   }
   
   function showSuccess(msg) {
-    const successAlert = document.getElementById('successAlert');
-    const successMessage = document.getElementById('successMessage');
-    successMessage.textContent = msg;
-    successAlert.classList.remove('hidden');
-    
-    // Auto hide after 5 seconds
-    setTimeout(() => {
-      successAlert.classList.add('opacity-0');
-      setTimeout(() => {
-        successAlert.classList.add('hidden');
-        successAlert.classList.remove('opacity-0');
-      }, 300);
-    }, 5000);
-    
-    // Scroll to the success message if not visible
-    successAlert.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showAlert('success', msg);  // static/js/script.js
   }
 
   // Load the calculations from the API
@@ -488,6 +458,11 @@ document.addEventListener('DOMContentLoaded', function() {
   
   // 2. Add clear form button
   const calcInputs = document.getElementById('calcInputs');
+  // form.reset() (after a calculation is added) fires no 'input' event, so remove the
+  // button here; otherwise it stayed next to the empty field
+  document.getElementById('calculationForm').addEventListener('reset', () => {
+    calcInputs.parentElement.querySelectorAll('.clear-button').forEach(button => button.remove());
+  });
   calcInputs.addEventListener('input', function() {
     if (this.value.trim() !== '') {
       // Show clear button when there's input
