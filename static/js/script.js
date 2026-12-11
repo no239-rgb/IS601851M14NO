@@ -103,3 +103,19 @@ function showAlert(kind, message) {
 
     alertBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
+
+// The operation types the server accepts (app/schemas/calculation.py CalculationType)
+const OPERATION_TYPES = ['addition', 'subtraction', 'multiplication', 'division'];
+
+// Check a calculation before it is sent. Returns an error message, or null if it is
+// fine. (The server checks the same things; this saves a request and answers at once.)
+function checkCalculation(type, numbers) {
+    if (!OPERATION_TYPES.includes(type)) {
+        return 'Please choose a valid operation type.';
+    }
+    // Every number after the first is a divisor (0 and -0 alike)
+    if (type === 'division' && numbers.slice(1).some(number => number === 0)) {
+        return 'Division by zero is not allowed.';
+    }
+    return null;
+}
