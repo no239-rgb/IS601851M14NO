@@ -36,7 +36,7 @@ import uvicorn  # ASGI server for running FastAPI apps
 
 # Application imports
 from app.auth.dependencies import get_current_active_user  # Authentication dependency
-from app.models.calculation import Calculation  # Database model for calculations
+from app.models.calculation import Calculation, utcnow_naive  # Database model for calculations
 from app.models.user import User  # Database model for users
 from app.schemas.calculation import CalculationBase, CalculationResponse, CalculationUpdate  # API request/response schemas
 from app.schemas.token import TokenResponse  # API token schema
@@ -214,7 +214,7 @@ def register(user_create: UserCreate, db: Session = Depends(get_db)):
     """
     Create a new user account.
     """
-    user_data = user_create.dict(exclude={"confirm_password"})
+    user_data = user_create.model_dump(exclude={"confirm_password"})
     try:
         user = User.register(db, user_data)
         db.commit()
@@ -401,7 +401,7 @@ def update_calculation(
                 detail=str(e)
             )
 
-    calculation.updated_at = datetime.utcnow()
+    calculation.updated_at = utcnow_naive()
     db.commit()
     db.refresh(calculation)
     return calculation
