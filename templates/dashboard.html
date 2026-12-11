@@ -409,12 +409,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const originalButtonContent = submitButton.innerHTML;
     
     const inputsVal = document.getElementById('calcInputs').value;
-    const inputs = inputsVal.split(',')
-      .map(num => parseFloat(num.trim()))
-      .filter(num => !isNaN(num));
+    const parsed = parseNumberList(inputsVal);  // static/js/script.js
+    const inputs = parsed.numbers || [];
 
-    if (inputs.length < 2) {
-      showError('Please enter at least two valid numbers, separated by commas');
+    if (parsed.error || inputs.length < 2) {
+      showError(parsed.error || 'Please enter at least two valid numbers, separated by commas');
       
       // Highlight the input field with an error state
       const inputField = document.getElementById('calcInputs');
