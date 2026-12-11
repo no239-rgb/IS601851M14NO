@@ -161,6 +161,23 @@ def login_via_page(page, base_url: str, user: dict, remember: bool = False) -> N
     page.wait_for_url(f"{base_url}/dashboard", timeout=5000)
 
 
+
+# 5b. A short wrong password gets the same message as any wrong password (#17)
+@pytest.mark.e2e
+def test_login_short_password_shows_invalid_credentials(page, base_url):
+    user = new_user()
+    register_via_api(base_url, user)
+
+    page.goto(f"{base_url}/login")
+    page.fill("#username", user["username"])
+    page.fill("#password", "abc")
+    with page.expect_response("**/auth/login") as response_info:
+        page.click("button[type=submit]")
+    assert response_info.value.status == 401
+
+    expect(page.locator("#errorMessage")).to_have_text("Invalid username or password")
+    assert page.evaluate("localStorage.getItem('access_token')") is None
+
 # 6. Logout asks once; OK logs out
 @pytest.mark.e2e
 def test_logout_asks_once_and_logs_out(page, base_url):
