@@ -298,16 +298,28 @@ class User(Base):
         Returns:
             UUID: User ID if token is valid, None otherwise
         """
+        claims = cls.access_token_claims(token)
+        return claims["user_id"] if claims else None
+
+    @classmethod
+    def access_token_claims(cls, token: str):
+        """
+        Verify an access token and return {"user_id", "jti", "expires_at"}, or None if
+        the token is invalid, expired, or has no user id or token id (jti). The jti is
+        what logout records (see app/models/revoked_token.py); expires_at is naive UTC.
+        """
         from app.core.config import settings
         from jose import jwt, JWTError
         try:
             payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.ALGORITHM])
-            sub = payload.get("sub")
-            if sub is None:
-                return None
-            try:
-                return uuid.UUID(sub)
-            except (ValueError, TypeError):
-                return None
         except JWTError:
             return None
+        try:
+            user_id = uuid.UUID(payload["sub"])
+        except (KeyError, ValueError, TypeError, AttributeError):
+            return None
+        jti, exp = payload.get("jti"), payload.get("exp")
+        if not isinstance(jti, str) or not jti or not isinstance(exp, (int, float)):
+            return None
+        expires_at = datetime.fromtimestamp(exp, timezone.utc).replace(tzinfo=None)
+        return {"user_id": user_id, "jti": jti, "expires_at": expires_at}
