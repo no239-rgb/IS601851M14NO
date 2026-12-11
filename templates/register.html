@@ -78,8 +78,10 @@
                    class="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
           </div>
           <div class="mt-1">
-            <p class="text-xs text-gray-500">
-              Must be at least 8 characters and include uppercase, lowercase, and numbers
+            <!-- Same rules as isValidPassword below and app/schemas/user.py UserCreate -->
+            <p id="passwordHint" class="text-xs text-gray-500">
+              8-72 characters, with an uppercase letter, a lowercase letter, a number
+              and a special character (e.g. ! @ # $ %)
             </p>
           </div>
         </div>
