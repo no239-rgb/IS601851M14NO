@@ -174,16 +174,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const layoutWelcome = document.getElementById('layoutUserWelcome');
   if (layoutWelcome) layoutWelcome.textContent = `Welcome, ${username}!`;
 
-  // Attach logout logic
-  const layoutLogoutBtn = document.getElementById('layoutLogoutBtn');
-  if (layoutLogoutBtn) {
-    layoutLogoutBtn.addEventListener('click', () => {
-      if (confirm('Are you sure you want to logout?')) {
-        localStorage.clear();
-        window.location.href = '/login';
-      }
-    });
-  }
+  // Logout is handled by layout.html (a second handler here asked twice).
 
   // Alert helper functions
   function showError(msg) {
@@ -237,7 +228,7 @@ document.addEventListener('DOMContentLoaded', function() {
       
       if (!response.ok) {
         if (response.status === 401) {
-          localStorage.clear();
+          clearSession();  // static/js/script.js
           window.location.href = '/login';
           return;
         }
@@ -349,7 +340,7 @@ document.addEventListener('DOMContentLoaded', function() {
             
             if (!delResp.ok) {
               if (delResp.status === 401) {
-                localStorage.clear();
+                clearSession();  // static/js/script.js
                 window.location.href = '/login';
                 return;
               }
@@ -448,7 +439,7 @@ document.addEventListener('DOMContentLoaded', function() {
       
       if (!response.ok) {
         if (response.status === 401) {
-          localStorage.clear();
+          clearSession();  // static/js/script.js
           window.location.href = '/login';
           return;
         }
