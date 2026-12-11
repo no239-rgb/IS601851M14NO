@@ -144,6 +144,15 @@ def test_register_password_of_72_bytes_succeeds(page, base_url):
     expect(page.locator("#successAlert")).to_be_visible()
 
 
+
+# 3d. The password hint lists every rule the form enforces
+@pytest.mark.e2e
+def test_register_password_hint_lists_all_rules(page, base_url):
+    page.goto(f"{base_url}/register")
+    hint = " ".join(page.locator("#passwordHint").inner_text().split())
+    for rule in ("8-72 characters", "uppercase", "lowercase", "number", "special character"):
+        assert rule in hint, (rule, hint)
+
 # 4. Wrong password returns 401 and shows an error
 @pytest.mark.e2e
 def test_login_wrong_password_shows_error(page, base_url):
