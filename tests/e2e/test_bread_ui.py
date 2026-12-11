@@ -6,6 +6,8 @@ headless Chromium against a live server started by the `fastapi_server` fixture
 (tests/conftest.py), and check the result through the API as well as on screen.
 """
 import uuid
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 import requests
@@ -154,6 +156,34 @@ def test_read_unknown_id_is_not_found(logged_in, base_url):
     page.goto(f"{base_url}/dashboard/view/{uuid.uuid4()}")
     expect(page.locator("#errorState")).to_be_visible()
     expect(page.locator("#calculationCard")).to_be_hidden()
+
+
+@pytest.mark.e2e
+def test_dates_are_shown_in_the_browsers_time_zone(browser_context, base_url, user):
+    """
+    The API sends UTC; the dashboard and the View page must show it in the browser's own
+    time zone (New York here), not as if the UTC time were local.
+    """
+    calc = create_calc(base_url, user, "addition", [1, 2])
+    created = datetime.fromisoformat(calc["created_at"].replace("Z", "+00:00"))
+    assert created.utcoffset() is not None, "created_at must carry a time zone"
+    local = created.astimezone(ZoneInfo("America/New_York"))
+
+    context = browser_context.new_context(timezone_id="America/New_York", locale="en-US")
+    page = context.new_page()
+    try:
+        login_in_browser(page, base_url, user)
+        # Dashboard: e.g. "Dec 11, 2026" and "10:37 AM"
+        when = row_for(page, calc["id"]).locator("td").nth(3)
+        expect(when).to_contain_text(f"{local:%b} {local.day}, {local.year}")
+        expect(when).to_contain_text(local.strftime("%I:%M %p"))
+
+        # View page: e.g. "December 11, 2026 at 10:37 AM"
+        page.goto(f"{base_url}/dashboard/view/{calc['id']}")
+        expect(page.locator("#calcDetails")).to_contain_text(
+            f"{local:%B} {local.day}, {local.year} at {local.hour % 12 or 12}:{local:%M} {local:%p}")
+    finally:
+        context.close()
 
 
 # ---------------------------------------------------------------------------
