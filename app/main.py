@@ -29,6 +29,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles  # For serving static files (CSS, JS)
 from fastapi.templating import Jinja2Templates  # For HTML templates
 
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError  # Database errors
 from sqlalchemy.orm import Session  # SQLAlchemy database session
 
 import math
@@ -62,6 +63,15 @@ async def lifespan(app: FastAPI):
     """
     print("Creating tables...")
     Base.metadata.create_all(bind=engine)
+    # create_all skips tables that already exist, including their indexes; add the
+    # case-insensitive unique indexes to an existing users table if they are missing.
+    for index in User.__table__.indexes:
+        if index.unique and index.name.startswith("uq_users_"):
+            try:
+                index.create(bind=engine, checkfirst=True)
+            except SQLAlchemyError as error:
+                # e.g. existing rows that differ only in case: start anyway, and say so
+                print(f"Could not create index {index.name}: {error.__class__.__name__}")
     print("Tables created successfully!")
     yield  # This is where application runs
     # Cleanup code would go here (after yield), but we don't need any
@@ -224,6 +234,12 @@ def register(user_create: UserCreate, db: Session = Depends(get_db)):
     except ValueError as e:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except IntegrityError:
+        # Another registration with the same username or email was saved between
+        # register()'s check and this commit; the database's unique indexes stop it
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Username or email already exists")
 
 
 # ------------------------------------------------------------------------------
